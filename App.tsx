@@ -157,6 +157,54 @@ function App() {
     });
   };
 
+  // Batas kirim per file: 1 MB (29 Nov 2026). Foto HP 4-6 MB yang dikirim
+  // mentah sebagai base64 dalam satu POST ke Apps Script membuat payload
+  // ~26 MB: kirim sangat lambat & sering gagal. Kompres di browser dulu.
+  const BATAS_KIRIM_GAMBAR = 1024 * 1024; // 1 MB
+
+  // Kompres gambar via canvas. Foto 1280px, dokumen (KK/akta/bukti) 1600px
+  // supaya teks tetap terbaca. PNG dipertahankan di percobaan pertama;
+  // percobaan kedua (paksaJpeg) menjamin ukuran turun. Gagal baca/encode
+  // -> kembalikan file asli, jangan gagalkan pengiriman.
+  // shortcut: file yang dimensinya sudah kecil & ukurannya <= 1 MB dipakai apa adanya.
+  const kompresGambar = (
+    file: File,
+    maxDim: number,
+    quality = 0.8,
+    paksaJpeg = false
+  ): Promise<File> => {
+    return new Promise((resolve) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const skala = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const lebar = Math.max(1, Math.round(img.width * skala));
+        const tinggi = Math.max(1, Math.round(img.height * skala));
+        if (skala === 1 && file.size <= BATAS_KIRIM_GAMBAR && !paksaJpeg) {
+          resolve(file);
+          return;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = lebar;
+        canvas.height = tinggi;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) { resolve(file); return; }
+        ctx.drawImage(img, 0, 0, lebar, tinggi);
+        const mime = paksaJpeg || file.type !== 'image/png' ? 'image/jpeg' : 'image/png';
+        canvas.toBlob((blob) => {
+          if (!blob) { resolve(file); return; }
+          const nama = mime === 'image/jpeg'
+            ? file.name.replace(/\.(png|webp|gif|bmp)$/i, '.jpg')
+            : file.name;
+          resolve(new File([blob], nama, { type: blob.type, lastModified: Date.now() }));
+        }, mime, quality);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+      img.src = url;
+    });
+  };
+
   // Fetch Notification Settings from Server
   const fetchNotificationSettings = async () => {
     if (!GOOGLE_SCRIPT_URL || GOOGLE_SCRIPT_URL.includes("PASTE_")) {
@@ -364,18 +412,28 @@ function App() {
     setIsSubmitting(true);
     
     try {
-      // 1. Convert files to Payload Objects
-      const processFile = async (file: File) => ({
-        data: await fileToBase64(file),
-        mimeType: file.type,
-        fileName: file.name
-      });
+      // 1. Kompres tiap file dulu (maks. 1 MB per file), baru ubah ke base64.
+      // Tanpa ini, 4 foto HP mentah jadi payload ~26 MB ke Apps Script.
+      const processFile = async (file: File, maxDim: number) => {
+        let hasil = await kompresGambar(file, maxDim);
+        if (hasil.size > BATAS_KIRIM_GAMBAR) {
+          hasil = await kompresGambar(hasil, 1000, 0.6, true);
+        }
+        if (hasil.size > BATAS_KIRIM_GAMBAR) {
+          throw new Error(`File ${file.name} masih di atas 1 MB setelah dikompresi. Coba foto ulang.`);
+        }
+        return {
+          data: await fileToBase64(hasil),
+          mimeType: hasil.type,
+          fileName: hasil.name
+        };
+      };
 
       const filesPayload: any = {};
-      if (fileInputRefs.current.fileFoto) filesPayload.fileFoto = await processFile(fileInputRefs.current.fileFoto);
-      if (fileInputRefs.current.fileKK) filesPayload.fileKK = await processFile(fileInputRefs.current.fileKK);
-      if (fileInputRefs.current.fileAkta) filesPayload.fileAkta = await processFile(fileInputRefs.current.fileAkta);
-      if (fileInputRefs.current.fileTransfer) filesPayload.fileTransfer = await processFile(fileInputRefs.current.fileTransfer);
+      if (fileInputRefs.current.fileFoto) filesPayload.fileFoto = await processFile(fileInputRefs.current.fileFoto, 1280);
+      if (fileInputRefs.current.fileKK) filesPayload.fileKK = await processFile(fileInputRefs.current.fileKK, 1600);
+      if (fileInputRefs.current.fileAkta) filesPayload.fileAkta = await processFile(fileInputRefs.current.fileAkta, 1600);
+      if (fileInputRefs.current.fileTransfer) filesPayload.fileTransfer = await processFile(fileInputRefs.current.fileTransfer, 1600);
 
       // Helper: Format Date YYYY-MM-DD -> DD-MM-YYYY
       const formatDate = (dateString: string) => {
@@ -1319,7 +1377,7 @@ function App() {
               required 
               onChange={handleFileChange} 
               accept="image/*"
-              helperText="File Gambar (PDF/JPG/PNG), latar belakang merah/biru. Max 10MB"
+              helperText="File Gambar (PDF/JPG/PNG), latar belakang merah/biru. Maks. 10 MB, otomatis diperkecil maks. 1 MB saat dikirim"
               error={errors.fileFoto}
             />
             <FileInputField 
@@ -1328,7 +1386,7 @@ function App() {
               required 
               onChange={handleFileChange}
               accept="image/*"
-              helperText="File Gambar (PDF/JPG/PNG). Max 10MB"
+              helperText="File Gambar (PDF/JPG/PNG). Maks. 10 MB, otomatis diperkecil maks. 1 MB saat dikirim"
               error={errors.fileKK}
             />
             <FileInputField 
@@ -1337,7 +1395,7 @@ function App() {
               required 
               onChange={handleFileChange}
               accept="image/*"
-              helperText="File Gambar (PDF/JPG/PNG). Max 10MB"
+              helperText="File Gambar (PDF/JPG/PNG). Maks. 10 MB, otomatis diperkecil maks. 1 MB saat dikirim"
               error={errors.fileAkta}
             />
             <FileInputField 
@@ -1346,7 +1404,7 @@ function App() {
               required 
               onChange={handleFileChange} 
               accept="image/*"
-              helperText="File Gambar (PDF/JPG/PNG). Pastikan nominal Rp 150.000,-. Max 10MB"
+              helperText="File Gambar (PDF/JPG/PNG). Pastikan nominal Rp 150.000,-. Maks. 10 MB, otomatis diperkecil maks. 1 MB saat dikirim"
               error={errors.fileTransfer}
             />
           </FormSection>
