@@ -26,6 +26,18 @@ export async function teruskanKeGas(payload) {
   return data;
 }
 
+// Hapus satu pendaftar dari Sheet + Drive via GAS (aksi 'hapus').
+// GAS baru mengembalikan {result:'success', hapus:true, row, fileDihapus};
+// GAS lama (belum diperbarui) menjawab {duplicate:true} tanpa menghapus
+// apa pun — pemanggil membedakan lewat field 'hapus'.
+export async function hapusDariGas(id, links) {
+  const data = await teruskanKeGas({ action: 'hapus', id, links });
+  if (!data || data.hapus !== true) {
+    throw new Error('GAS belum diperbarui (aksi hapus belum tersedia).');
+  }
+  return data;
+}
+
 // Ambil link Drive satu pendaftar dari GAS (doGet) berdasarkan id.
 // GAS doPost tidak mengembalikan link, jadi ini cara mengambilnya.
 // Kembalikan {linkFoto, linkKK, linkAkta, linkTransfer} atau null bila
