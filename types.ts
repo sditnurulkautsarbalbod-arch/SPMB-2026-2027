@@ -1,1949 +1,256 @@
-import React, { useState, useEffect, useRef } from 'react';
-import {
-  User, MapPin, Users, Smartphone, Send, Save,
-  Settings, Lock, LogOut, ExternalLink, ArrowLeft, RefreshCw,
-  ChevronLeft, ChevronRight, UserCheck, Bell, Database, Eye, EyeOff,
-  Search, X, Layers
-} from 'lucide-react';
-import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, PesanWaSettings, getGelombang, Gelombang, DI_LUAR_GELOMBANG, statusJadwalGelombang, terapkanLainnya, validasiLainnya } from './types';
-import {
-  FormSection,
-  InputField,
-  SelectField,
-  FileInputField,
-  InfoHeader,
-  ConfirmDialog,
-  SuccessNotification,
-  UserNotificationModal,
-  NotificationPreview
-} from './components/UI';
-
-// --- CONFIGURATION ---
-// Backend sekarang API Neon di /api/* (Vercel serverless). Browser tidak
-// lagi memanggil Google Apps Script langsung.
-const STORAGE_KEY = 'spmb_form_data';
-const DASHBOARD_CACHE_KEY = 'spmb_dashboard_cache'; // Key untuk cache dashboard
-const ADMIN_SESSION_KEY = 'spmb_admin_session'; // Key untuk sesi login admin
-const NOTIFICATION_KEY = 'spmb_notification_settings'; // Key untuk pengaturan notifikasi
-const PESAN_WA_KEY = 'spmb_pesan_wa'; // Key untuk pengaturan pesan WA
-const GELOMBANG_KEY = 'spmb_gelombang'; // Key cache daftar gelombang
-
-// Warna pill/kartu gelombang berdasarkan urutan (palet kecil, berulang).
-const WARNA_GELOMBANG = [
-  { pill: 'bg-emerald-100 text-emerald-700', kartu: 'text-emerald-600', ikon: 'bg-emerald-50', badge: 'text-emerald-600' },
-  { pill: 'bg-orange-100 text-orange-700', kartu: 'text-orange-600', ikon: 'bg-orange-50', badge: 'text-orange-600' },
-  { pill: 'bg-sky-100 text-sky-700', kartu: 'text-sky-600', ikon: 'bg-sky-50', badge: 'text-sky-600' },
-  { pill: 'bg-violet-100 text-violet-700', kartu: 'text-violet-600', ikon: 'bg-violet-50', badge: 'text-violet-600' },
-  { pill: 'bg-rose-100 text-rose-700', kartu: 'text-rose-600', ikon: 'bg-rose-50', badge: 'text-rose-600' },
-];
-const ABU_GELOMBANG = { pill: 'bg-gray-100 text-gray-600', kartu: 'text-gray-600', ikon: 'bg-gray-50', badge: 'text-gray-600' };
-const warnaGelombang = (nama: string, daftar: Gelombang[]) => {
-  const i = daftar.findIndex(g => g.nama === nama);
-  return i < 0 ? ABU_GELOMBANG : WARNA_GELOMBANG[i % WARNA_GELOMBANG.length];
-};
-
-// Sorot semua kemunculan kata kunci di satu sel teks (pencarian dashboard).
-const sorotTeks = (teks: string, kata: string): React.ReactNode => {
-  if (!kata.trim() || !teks) return teks || '-';
-  const aman = kata.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const bagian = teks.split(new RegExp(`(${aman})`, 'gi'));
-  return (<>{bagian.map((p, i) => p.toLowerCase() === kata.toLowerCase()
-    ? <mark key={i} className="bg-yellow-200 rounded px-0.5">{p}</mark> : p)}</>);
-};
-
-// Tautan undangan grup WA SPMB — ISI dengan tautan undangan grup
-// (https://chat.whatsapp.com/...). Dipakai di teks sapaan pendaftar.
-const LINK_GRUP_SPMB = 'https://chat.whatsapp.com/DyGlzWcWAuy5duzQpzoEJn';
-
-// Nomor WA ke format internasional untuk wa.me (08... -> 62...).
-const nomorWaInternasional = (no: string): string => {
-  const angka = (no || '').replace(/\D/g, '');
-  if (angka.startsWith('0')) return '62' + angka.slice(1);
-  return angka;
-};
-
-// Teks bawaan pesan WA (dipakai bila pengaturan di tab "Pesan WA" masih
-// kosong). Penanda: {nama} = nama anak, {linkGrup} = tautan grup.
-const DEFAULT_WA_PESAN = `Assalamu'alaikum warahmatullahi wabarakatuh,\n\nTerima kasih telah mendaftar di SPMB SD IT Nurul Kautsar. Pendaftaran ananda {nama} sudah kami terima.\n\nSilakan bergabung ke grup SPMB SD IT Nurul Kautsar melalui tautan berikut:\n{linkGrup}\n\nTerima kasih.`;
-const INITIAL_PESAN_WA: PesanWaSettings = { pesan: DEFAULT_WA_PESAN, linkGrup: LINK_GRUP_SPMB };
-
-// Paragraf ajakan grup pada teks bawaan — dihapus bila tautan grup kosong.
-const PARAGRAF_GRUP_BAWAAN = `\n\nSilakan bergabung ke grup SPMB SD IT Nurul Kautsar melalui tautan berikut:\n{linkGrup}`;
-
-// Terapkan template pesan WA: ganti {nama} dan {linkGrup}; bila tautan grup
-// kosong, paragraf ajakan bawaan ikut dihapus supaya tidak menggantung.
-const terapkanTemplateWa = (template: string, namaAnak: string, linkGrup: string): string => {
-  let t = (template || '').trim() || DEFAULT_WA_PESAN;
-  if (!linkGrup.trim()) t = t.split(PARAGRAF_GRUP_BAWAAN).join('');
-  return t.split('{nama}').join(namaAnak).split('{linkGrup}').join(linkGrup);
-};
-
-// Tautan WA pendaftar (membuka WhatsApp Web) dengan teks sapaan terisi.
-const tautanWaPendaftar = (no: string, namaAnak: string, s: PesanWaSettings): string =>
-  `https://wa.me/${nomorWaInternasional(no)}?text=${encodeURIComponent(terapkanTemplateWa(s.pesan, namaAnak, s.linkGrup))}`;
-
-// CHANGE: Mengambil password dari Environment Variable (Vercel)
-// Jika di Vercel tidak diset, defaultnya adalah 'admin'
-const ADMIN_PASSWORD = (import.meta as any).env?.VITE_ADMIN_PASSWORD || 'admin'; 
-
-const ITEMS_PER_PAGE = 10; // Jumlah data per halaman
-
-// --- Views Enum ---
-type ViewState = 'form' | 'login' | 'dashboard';
-type AdminTab = 'data' | 'notification' | 'gelombang' | 'pesanWa'; // Tab di dashboard
-
-function App() {
-  // --- View State ---
-  const [currentView, setCurrentView] = useState<ViewState>('form');
-
-  // --- Form State ---
-  const [formData, setFormData] = useState<StudentFormData>(INITIAL_STATE);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
-  const [showSuccess, setShowSuccess] = useState(false);
-  const [formKey, setFormKey] = useState(0); 
-  const isLoaded = useRef(false);
-
-  // File objects for uploading
-  const fileInputRefs = useRef<{
-    fileFoto: File | null;
-    fileKK: File | null;
-    fileAkta: File | null;
-    fileTransfer: File | null;
-  }>({
-    fileFoto: null, fileKK: null, fileAkta: null, fileTransfer: null
-  });
-
-  // --- Admin State ---
-  const [passwordInput, setPasswordInput] = useState('');
-  const [loginError, setLoginError] = useState('');
-  const [submissions, setSubmissions] = useState<SubmittedStudentData[]>([]);
-  const [isLoadingDashboard, setIsLoadingDashboard] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1); // State untuk pagination
-  const [adminTab, setAdminTab] = useState<AdminTab>('data'); // Tab aktif di dashboard
-  const [searchQuery, setSearchQuery] = useState(''); // Kata kunci pencarian pendaftar
-  const [gelombangFilter, setGelombangFilter] = useState<string>('semua');
-  const [daftarGelombang, setDaftarGelombang] = useState<Gelombang[]>([]);
-  const [isSavingGelombang, setIsSavingGelombang] = useState(false);
-  const [hapusGelombang, setHapusGelombang] = useState<Gelombang | null>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
-
-  // --- Notification State ---
-  const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(INITIAL_NOTIFICATION);
-  const [pesanWa, setPesanWa] = useState<PesanWaSettings>(INITIAL_PESAN_WA);
-  const [isSavingPesanWa, setIsSavingPesanWa] = useState(false);
-  const [showUserNotification, setShowUserNotification] = useState(false);
-  const [isFormBlocked, setIsFormBlocked] = useState(false);
-
-  // Kunci pendaftaran mengikuti jadwal gelombang (tanggal lokal browser).
-  // Notifikasi efektif: manual (bila aktif) menang atas pesan otomatis jadwal.
-  const tglHariIni = (() => {
-    const n = new Date();
-    return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
-  })();
-  const jadwalGelombang = statusJadwalGelombang(daftarGelombang, tglHariIni);
-  const notifikasiEfektif: NotificationSettings = notificationSettings.isActive
-    ? notificationSettings
-    : !jadwalGelombang.terbuka
-      ? { isActive: true, type: 'blocking', title: 'Pendaftaran Ditutup Sementara', message: jadwalGelombang.pesan }
-      : INITIAL_NOTIFICATION;
-  // Teks overlay saat form terkunci: alasan kuncinya (jadwal didahulukan).
-  const pesanOverlay = !jadwalGelombang.terbuka
-    ? jadwalGelombang.pesan
-    : notificationSettings.isActive && notificationSettings.message
-      ? notificationSettings.message
-      : 'Silakan tunggu informasi lebih lanjut.';
-
-  // --- Effects ---
-  
-  // 1. Check Login Session on Mount
-  useEffect(() => {
-    const isLoggedIn = localStorage.getItem(ADMIN_SESSION_KEY) === 'true';
-    if (isLoggedIn) {
-      setCurrentView('dashboard');
-    }
-  }, []);
-
-  // Shortcut "/" fokus ke kolom pencarian (hanya di tab Data Pendaftar).
-  useEffect(() => {
-    if (currentView !== 'dashboard' || adminTab !== 'data') return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== '/') return;
-      const t = e.target as HTMLElement;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
-      e.preventDefault();
-      searchInputRef.current?.focus();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [currentView, adminTab]);
-
-  // 2. Load Form Draft
-  useEffect(() => {
-    const savedData = localStorage.getItem(STORAGE_KEY);
-    if (savedData) {
-      try {
-        const parsedData = JSON.parse(savedData);
-        setFormData({ ...INITIAL_STATE, ...parsedData });
-      } catch (e) {
-        console.error("Failed to parse saved data", e);
-      }
-    }
-    isLoaded.current = true;
-  }, []);
-
-  // 3. Save Draft on Change
-  useEffect(() => {
-    if (isLoaded.current && currentView === 'form') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(formData));
-    }
-  }, [formData, currentView]);
-
-  // 4. Load Dashboard Data
-  useEffect(() => {
-    if (currentView === 'dashboard') {
-      // a. Coba load dari LocalStorage dulu (Cache Data)
-      const cachedData = localStorage.getItem(DASHBOARD_CACHE_KEY);
-      if (cachedData) {
-        try {
-          const parsedCache = JSON.parse(cachedData);
-          if (Array.isArray(parsedCache)) {
-            setSubmissions(parsedCache);
-          }
-        } catch (e) {
-          console.error("Gagal load cache dashboard", e);
-        }
-      }
-
-      // b. Fetch data terbaru dari server
-      fetchSubmissions();
-    }
-  }, [currentView]);
-
-  // 5. Load Notification Settings + Gelombang + Pesan WA dari Server
-  useEffect(() => {
-    fetchNotificationSettings();
-    fetchGelombang();
-    fetchPesanWa();
-  }, []);
-
-  // 6. Show Notification Modal on Form View. Kunci ikut jadwal gelombang;
-  // notifikasi manual (bila aktif) tetap ditampilkan seperti sekarang.
-  useEffect(() => {
-    if (currentView === 'form') {
-      const kunciJadwal = !statusJadwalGelombang(daftarGelombang, tglHariIni).terbuka;
-      if (notificationSettings.isActive) {
-        setShowUserNotification(true);
-        setIsFormBlocked(notificationSettings.type === 'blocking' || kunciJadwal);
-      } else if (kunciJadwal) {
-        setShowUserNotification(true);
-        setIsFormBlocked(true);
-      } else {
-        // Reset states when notification is disabled
-        setShowUserNotification(false);
-        setIsFormBlocked(false);
-      }
-    }
-  }, [currentView, notificationSettings, daftarGelombang]);
-
-  // --- Helpers ---
-  const fileToBase64 = (file: File): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.readAsDataURL(file);
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = error => reject(error);
-    });
-  };
-
-  // Batas kirim per file: 1 MB (29 Nov 2026). Foto HP 4-6 MB yang dikirim
-  // mentah sebagai base64 dalam satu POST ke Apps Script membuat payload
-  // ~26 MB: kirim sangat lambat & sering gagal. Kompres di browser dulu.
-  const BATAS_KIRIM_GAMBAR = 1024 * 1024; // 1 MB
-
-  // Kompres gambar via canvas. Foto 1280px, dokumen (KK/akta/bukti) 1600px
-  // supaya teks tetap terbaca. PNG dipertahankan di percobaan pertama;
-  // percobaan kedua (paksaJpeg) menjamin ukuran turun. Gagal baca/encode
-  // -> kembalikan file asli, jangan gagalkan pengiriman.
-  // shortcut: file yang dimensinya sudah kecil & ukurannya <= 1 MB dipakai apa adanya.
-  const kompresGambar = (
-    file: File,
-    maxDim: number,
-    quality = 0.8,
-    paksaJpeg = false
-  ): Promise<File> => {
-    // PDF tidak bisa dikompres via canvas — lewatkan apa adanya.
-    if (file.type === 'application/pdf') return Promise.resolve(file);
-    return new Promise((resolve) => {
-      const img = new Image();
-      const url = URL.createObjectURL(file);
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        const skala = Math.min(1, maxDim / Math.max(img.width, img.height));
-        const lebar = Math.max(1, Math.round(img.width * skala));
-        const tinggi = Math.max(1, Math.round(img.height * skala));
-        if (skala === 1 && file.size <= BATAS_KIRIM_GAMBAR && !paksaJpeg) {
-          resolve(file);
-          return;
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = lebar;
-        canvas.height = tinggi;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) { resolve(file); return; }
-        ctx.drawImage(img, 0, 0, lebar, tinggi);
-        const mime = paksaJpeg || file.type !== 'image/png' ? 'image/jpeg' : 'image/png';
-        canvas.toBlob((blob) => {
-          if (!blob) { resolve(file); return; }
-          const nama = mime === 'image/jpeg'
-            ? file.name.replace(/\.(png|webp|gif|bmp)$/i, '.jpg')
-            : file.name;
-          resolve(new File([blob], nama, { type: blob.type, lastModified: Date.now() }));
-        }, mime, quality);
-      };
-      img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
-      img.src = url;
-    });
-  };
-
-  // Fetch Notification Settings dari Neon (/api/notifikasi — sumber
-  // kebenaran tunggal; GAS tidak lagi dipakai untuk notifikasi).
-  const fetchNotificationSettings = async () => {
-    try {
-      const response = await fetch('/api/notifikasi');
-
-      const responseText = await response.text();
-      let data;
-      try {
-        data = JSON.parse(responseText);
-      } catch (e) {
-        console.warn("Notification response is not JSON:", responseText);
-        return;
-      }
-
-      if (data.result === 'success' && data.notification) {
-        setNotificationSettings(data.notification);
-        // Also cache to localStorage
-        localStorage.setItem(NOTIFICATION_KEY, JSON.stringify(data.notification));
-      }
-    } catch (error) {
-      console.error("Error fetching notification settings:", error);
-      // Fallback to localStorage
-      const savedNotification = localStorage.getItem(NOTIFICATION_KEY);
-      if (savedNotification) {
-        try {
-          const parsed = JSON.parse(savedNotification);
-          setNotificationSettings(parsed);
-        } catch (e) {
-          console.error("Gagal load notification settings from cache", e);
-        }
-      }
-    }
-  };
-
-  // Fetch Pengaturan Pesan WA dari Neon (/api/pesan-wa). Kosong di server
-  // = pakai teks bawaan (INITIAL_PESAN_WA) supaya tautan WA tetap jalan.
-  const fetchPesanWa = async () => {
-    try {
-      const response = await fetch('/api/pesan-wa');
-      const data = await response.json();
-      if (data.result === 'success' && data.pesanWa) {
-        const s: PesanWaSettings = {
-          pesan: data.pesanWa.pesan || INITIAL_PESAN_WA.pesan,
-          linkGrup: data.pesanWa.linkGrup || INITIAL_PESAN_WA.linkGrup,
-        };
-        setPesanWa(s);
-        localStorage.setItem(PESAN_WA_KEY, JSON.stringify(s));
-      }
-    } catch (error) {
-      console.error("Error fetching pesan WA:", error);
-      const cache = localStorage.getItem(PESAN_WA_KEY);
-      if (cache) {
-        try {
-          setPesanWa(JSON.parse(cache));
-        } catch (e) {
-          console.error("Gagal load pesan WA dari cache", e);
-        }
-      }
-    }
-  };
-
-  // Fetch daftar gelombang dari Neon (/api/gelombang).
-  const fetchGelombang = async () => {
-    try {
-      const response = await fetch('/api/gelombang');
-      const data = JSON.parse(await response.text());
-      if (data.result === 'success' && Array.isArray(data.gelombang)) {
-        setDaftarGelombang(data.gelombang);
-        localStorage.setItem(GELOMBANG_KEY, JSON.stringify(data.gelombang));
-      }
-    } catch (error) {
-      console.error("Error fetching gelombang:", error);
-      // Fallback ke cache; bila tidak ada, klasifikasi pakai fallback cut-off lama.
-      const cache = localStorage.getItem(GELOMBANG_KEY);
-      if (cache) {
-        try {
-          const parsed = JSON.parse(cache);
-          if (Array.isArray(parsed)) setDaftarGelombang(parsed);
-        } catch (e) {
-          console.error("Gagal load gelombang dari cache", e);
-        }
-      }
-    }
-  };
-
-  const fetchSubmissions = async () => {
-    setIsLoadingDashboard(true);
-    try {
-      console.log("Fetching dashboard data...");
-      const response = await fetch('/api/pendaftar');
-      
-      const responseText = await response.text();
-      let data;
-      try {
-        data = JSON.parse(responseText);
-      } catch (e) {
-        console.warn("Response is not JSON:", responseText);
-        // Jika response HTML (biasanya halaman login Google atau error script), hentikan
-        return;
-      }
-      
-      console.log("Dashboard Data Received:", data);
-
-      let finalData: SubmittedStudentData[] = [];
-
-      // Handle jika data dibungkus object { data: [...] } atau array langsung [...]
-      if (Array.isArray(data)) {
-        finalData = data;
-      } else if (data && Array.isArray(data.data)) {
-        finalData = data.data;
-      } else if (data && data.result === 'error') {
-         console.error("Script Error:", data.message);
-         return;
-      }
-
-      if (finalData.length > 0) {
-        // FILTERISASI PENTING:
-        // Filter data yang memiliki ID dan Nama Lengkap untuk membuang baris kosong (Ghost Rows)
-        // Ini mengatasi bug di mana Google Sheet membaca 1000 baris kosong sebagai data
-        const validData = finalData.filter(item => 
-          item.id && 
-          item.namaLengkap && 
-          String(item.namaLengkap).trim() !== ""
-        );
-
-        setSubmissions(validData);
-        localStorage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify(validData));
-      } else {
-        setSubmissions([]); // Pastikan kosong jika array empty
-        console.log("Data array is empty.");
-      }
-      
-    } catch (error) {
-      console.error("Error fetching data:", error);
-      alert("Gagal mengambil data terbaru. Cek koneksi atau coba lagi nanti.");
-    } finally {
-      setIsLoadingDashboard(false);
-    }
-  };
-
-  // --- Form Handlers ---
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-    if (errors[name]) {
-      setErrors(prev => {
-        const newErrors = { ...prev };
-        delete newErrors[name];
-        return newErrors;
-      });
-    }
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, files } = e.target;
-    if (files && files[0]) {
-      const file = files[0];
-      
-      // VALIDASI TIPE FILE: HARUS GAMBAR ATAU PDF
-      if (!file.type.startsWith('image/') && file.type !== 'application/pdf') {
-        setErrors(prev => ({ ...prev, [name]: 'File harus berupa gambar atau PDF (JPG, PNG, PDF)' }));
-        e.target.value = ''; // Reset input
-        return;
-      }
-
-      // 10MB limit for GAS reliability
-      if (file.size > 10 * 1024 * 1024) {
-        setErrors(prev => ({ ...prev, [name]: 'Ukuran file maksimal 10MB' }));
-        e.target.value = ''; 
-        return;
-      }
-      
-      // Store file object in ref
-      fileInputRefs.current = {
-        ...fileInputRefs.current,
-        [name]: file
-      };
-
-      if (errors[name]) {
-        setErrors(prev => {
-          const newErrors = { ...prev };
-          delete newErrors[name];
-          return newErrors;
-        });
-      }
-    }
-  };
-
-  const validateForm = () => {
-    const newErrors: Record<string, string> = {};
-    const requiredFields: (keyof StudentFormData)[] = [
-      'namaLengkap', 'jenisKelamin', 'nisn', 'asalSekolah', 'alamatAsalSekolah', 'nik', 'noKK', 'tempatLahir', 'tanggalLahir',
-      'alamatJalan', 'desaKelurahan', 'kecamatan', 'tempatTinggal', 'modaTransportasi',
-      'anakKeberapa', 'jumlahSaudara', 'tinggiBadan', 'beratBadan', 'jarakSekolah',
-      'namaAyah', 'nikAyah', 'tanggalLahirAyah', 'pendidikanAyah', 'pekerjaanAyah', 'penghasilanAyah',
-      'namaIbu', 'nikIbu', 'tanggalLahirIbu', 'pendidikanIbu', 'pekerjaanIbu', 'penghasilanIbu',
-      'noWhatsapp', 'email'
-    ];
-
-    requiredFields.forEach(field => {
-      if (!formData[field]) {
-        newErrors[field] = 'Wajib diisi';
-      }
-    });
-
-    if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-      newErrors.email = 'Format email tidak valid';
-    }
-
-    // Opsi "Lainnya" wajib diisi teks ketikannya
-    Object.assign(newErrors, validasiLainnya(formData));
-
-    // Validate files presence
-    if (!fileInputRefs.current.fileFoto) newErrors.fileFoto = 'Wajib upload';
-    if (!fileInputRefs.current.fileKK) newErrors.fileKK = 'Wajib upload';
-    if (!fileInputRefs.current.fileAkta) newErrors.fileAkta = 'Wajib upload';
-    if (!fileInputRefs.current.fileTransfer) newErrors.fileTransfer = 'Wajib upload';
-    
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  };
-
-  const onPreSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (validateForm()) {
-      setShowConfirm(true);
-    } else {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-  };
-
-  const onFinalSubmit = async () => {
-    setIsSubmitting(true);
-    
-    try {
-      // 1. Kompres tiap file dulu (maks. 1 MB per file), baru ubah ke base64.
-      // Tanpa ini, 4 foto HP mentah jadi payload ~26 MB ke Apps Script.
-      const processFile = async (file: File, maxDim: number) => {
-        // PDF dilewatkan apa adanya (cap 1 MB hanya untuk gambar; PDF
-        // tetap tunduk pada cap input 10 MB di handleFileChange).
-        if (file.type === 'application/pdf') {
-          return {
-            data: await fileToBase64(file),
-            mimeType: file.type,
-            fileName: file.name
-          };
-        }
-        let hasil = await kompresGambar(file, maxDim);
-        if (hasil.size > BATAS_KIRIM_GAMBAR) {
-          hasil = await kompresGambar(hasil, 1000, 0.6, true);
-        }
-        if (hasil.size > BATAS_KIRIM_GAMBAR) {
-          throw new Error(`File ${file.name} masih di atas 1 MB setelah dikompresi. Coba foto ulang.`);
-        }
-        return {
-          data: await fileToBase64(hasil),
-          mimeType: hasil.type,
-          fileName: hasil.name
-        };
-      };
-
-      const filesPayload: any = {};
-      if (fileInputRefs.current.fileFoto) filesPayload.fileFoto = await processFile(fileInputRefs.current.fileFoto, 1280);
-      if (fileInputRefs.current.fileKK) filesPayload.fileKK = await processFile(fileInputRefs.current.fileKK, 1600);
-      if (fileInputRefs.current.fileAkta) filesPayload.fileAkta = await processFile(fileInputRefs.current.fileAkta, 1600);
-      if (fileInputRefs.current.fileTransfer) filesPayload.fileTransfer = await processFile(fileInputRefs.current.fileTransfer, 1600);
-
-      // Helper: Format Date YYYY-MM-DD -> DD-MM-YYYY
-      const formatDate = (dateString: string) => {
-        if (!dateString) return "";
-        const parts = dateString.split('-');
-        if (parts.length === 3) {
-          return `${parts[2]}-${parts[1]}-${parts[0]}`;
-        }
-        return dateString;
-      };
-
-      // 2. Prepare Payload — "Lainnya" diganti teks ketikan sebelum dikirim
-      const dataKirim = terapkanLainnya(formData);
-      const submissionId = Date.now();
-      const payload = {
-        ...dataKirim,
-        // Override date fields with formatted strings
-        tanggalLahir: formatDate(dataKirim.tanggalLahir),
-        tanggalLahirAyah: formatDate(dataKirim.tanggalLahirAyah),
-        tanggalLahirIbu: formatDate(dataKirim.tanggalLahirIbu),
-        tanggalLahirWali: formatDate(dataKirim.tanggalLahirWali),
-        id: submissionId,
-        files: filesPayload
-      };
-
-      console.log("Sending payload...", payload); // Debugging
-
-      // 3. Kirim ke API Neon (simpan dulu, lalu API yang meneruskan ke GAS)
-      const response = await fetch('/api/daftar', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-
-      // Handle non-JSON response gracefully
-      const responseText = await response.text();
-      let data;
-      try {
-        data = JSON.parse(responseText);
-      } catch (e) {
-        console.error("Server returned non-JSON response:", responseText);
-        throw new Error("Respon server tidak valid. Kemungkinan script error.");
-      }
-
-      // 4. Validate Success result dari API
-      if (!response.ok || data.result === 'error') {
-        throw new Error(data.error || data.message || "Terjadi kesalahan pada server.");
-      }
-
-      console.log("Server Response:", data);
-
-      // 5. Success handling
-      setIsSubmitting(false);
-      setShowConfirm(false);
-      setShowSuccess(true);
-      
-      // Clear data
-      localStorage.removeItem(STORAGE_KEY);
-      setFormData(INITIAL_STATE);
-      fileInputRefs.current = { fileFoto: null, fileKK: null, fileAkta: null, fileTransfer: null };
-      setFormKey(prev => prev + 1); 
-
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-
-    } catch (error: any) {
-      console.error("Submission error:", error);
-      alert(`Gagal mengirim data: ${error.message || "Silakan coba lagi."}`);
-      setIsSubmitting(false);
-      setShowConfirm(false);
-    }
-  };
-
-  // --- Admin Handlers ---
-  const handleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (passwordInput === ADMIN_PASSWORD) {
-      localStorage.setItem(ADMIN_SESSION_KEY, 'true'); // Simpan sesi
-      setCurrentView('dashboard');
-      setLoginError('');
-      setPasswordInput('');
-    } else {
-      setLoginError('Password salah!');
-    }
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem(ADMIN_SESSION_KEY); // Hapus sesi
-    setCurrentView('form');
-  };
-
-  // --- Notification Handlers ---
-  const handleNotificationChange = (field: keyof NotificationSettings, value: any) => {
-    setNotificationSettings(prev => ({ ...prev, [field]: value }));
-  };
-
-  const [isSavingNotification, setIsSavingNotification] = useState(false);
-
-  const saveNotificationSettings = async () => {
-    // Always save to localStorage as cache
-    localStorage.setItem(NOTIFICATION_KEY, JSON.stringify(notificationSettings));
-
-    setIsSavingNotification(true);
-    try {
-      const payload = {
-        notification: notificationSettings
-      };
-
-      console.log("Saving notification to server:", payload);
-
-      const response = await fetch('/api/notifikasi', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-        headers: {
-          'Content-Type': 'application/json',
-        },
-      });
-
-      const responseText = await response.text();
-      console.log("Server response:", responseText);
-
-      let data;
-      try {
-        data = JSON.parse(responseText);
-      } catch (e) {
-        console.error("Server returned non-JSON response:", responseText);
-        throw new Error("Respon server tidak valid.");
-      }
-
-      console.log("Parsed response:", data);
-
-      if (!response.ok || data.result === 'error') {
-        throw new Error(data.error || data.message || "Terjadi kesalahan pada server.");
-      }
-
-      alert('Pengaturan berhasil disimpan ke server!');
-    } catch (error: any) {
-      console.error("Error saving notification:", error);
-      alert(`Gagal menyimpan ke server: ${error.message}. Pengaturan disimpan lokal.`);
-    } finally {
-      setIsSavingNotification(false);
-    }
-  };
-
-  // --- Pesan WA Handlers ---
-  const savePesanWa = async () => {
-    localStorage.setItem(PESAN_WA_KEY, JSON.stringify(pesanWa));
-    setIsSavingPesanWa(true);
-    try {
-      const response = await fetch('/api/pesan-wa', {
-        method: 'POST',
-        body: JSON.stringify({ pesanWa }),
-        headers: { 'Content-Type': 'application/json' },
-      });
-      const data = await response.json();
-      if (!response.ok || data.result === 'error') {
-        throw new Error(data.error || data.message || "Terjadi kesalahan pada server.");
-      }
-      alert('Pengaturan pesan WA berhasil disimpan ke server!');
-    } catch (error: any) {
-      console.error("Error saving pesan WA:", error);
-      alert(`Gagal menyimpan ke server: ${error.message}. Pengaturan disimpan lokal.`);
-    } finally {
-      setIsSavingPesanWa(false);
-    }
-  };
-
-  // --- Gelombang Handlers ---
-  const ubahGelombang = (id: number, field: 'nama' | 'tanggalMulai' | 'tanggalAkhir', value: string) => {
-    setDaftarGelombang(prev => prev.map(g => g.id === id
-      ? { ...g, [field]: field === 'nama' ? value : (value || null) }
-      : g));
-  };
-
-  const tambahGelombang = () => {
-    let maks = 0;
-    for (const g of daftarGelombang) {
-      const m = g.nama.match(/^Gelombang (\d+)$/);
-      if (m) maks = Math.max(maks, Number(m[1]));
-    }
-    // id negatif sementara (unik lokal); server mengabaikan id saat simpan.
-    setDaftarGelombang(prev => [...prev, { id: -Date.now(), nama: `Gelombang ${maks + 1}`, tanggalMulai: null, tanggalAkhir: null }]);
-  };
-
-  const saveGelombang = async () => {
-    localStorage.setItem(GELOMBANG_KEY, JSON.stringify(daftarGelombang));
-    setIsSavingGelombang(true);
-    try {
-      const response = await fetch('/api/gelombang', {
-        method: 'POST',
-        body: JSON.stringify({ gelombang: daftarGelombang }),
-        headers: { 'Content-Type': 'application/json' },
-      });
-      const responseText = await response.text();
-      let data;
-      try {
-        data = JSON.parse(responseText);
-      } catch (e) {
-        throw new Error("Respon server tidak valid.");
-      }
-      if (!response.ok || data.result === 'error') {
-        throw new Error(data.error || "Terjadi kesalahan pada server.");
-      }
-      setDaftarGelombang(data.gelombang);
-      localStorage.setItem(GELOMBANG_KEY, JSON.stringify(data.gelombang));
-      alert('Pengaturan gelombang berhasil disimpan!');
-    } catch (error: any) {
-      console.error("Error saving gelombang:", error);
-      alert(`Gagal menyimpan: ${error.message}. Perubahan disimpan lokal.`);
-    } finally {
-      setIsSavingGelombang(false);
-    }
-  };
-
-  const handleCloseUserNotification = () => {
-    if (notificationSettings.type === 'info') {
-      setShowUserNotification(false);
-    }
-  };
-
-  // --- Renders ---
-
-  const renderHeader = () => (
-    <header className="bg-white shadow-sm sticky top-0 z-30">
-      <div className="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-2 cursor-pointer" onClick={() => setCurrentView('form')}>
-          <div className="bg-primary text-white p-2 rounded-lg font-bold text-lg">SPMB</div>
-          <h1 className="font-bold text-gray-800 hidden sm:block">Formulir Pendaftaran Siswa Baru</h1>
-        </div>
-        <div>
-          {currentView === 'form' ? (
-            <button 
-              onClick={() => setCurrentView('login')}
-              className="p-2 text-gray-500 hover:text-primary hover:bg-blue-50 rounded-full transition-colors"
-              title="Admin Login"
-            >
-              <Settings className="w-5 h-5" />
-            </button>
-          ) : currentView === 'dashboard' ? (
-             <button 
-              onClick={handleLogout}
-              className="flex items-center gap-2 text-red-500 hover:text-red-700 font-medium text-sm px-3 py-1 rounded-lg hover:bg-red-50"
-            >
-              <LogOut className="w-4 h-4" /> Keluar
-            </button>
-          ) : (
-            <button 
-              onClick={() => setCurrentView('form')}
-              className="flex items-center gap-2 text-gray-600 hover:text-primary font-medium text-sm"
-            >
-              <ArrowLeft className="w-4 h-4" /> Kembali
-            </button>
-          )}
-        </div>
-      </div>
-    </header>
-  );
-
-  const renderLoginForm = () => (
-    <div className="min-h-[80vh] flex items-center justify-center p-4">
-      <div className="bg-white p-8 rounded-2xl shadow-xl max-w-sm w-full border border-gray-100">
-        <div className="flex justify-center mb-6">
-          <div className="bg-blue-100 p-4 rounded-full">
-            <Lock className="w-8 h-8 text-primary" />
-          </div>
-        </div>
-        <h2 className="text-2xl font-bold text-center text-gray-800 mb-6">Admin Login</h2>
-        <form onSubmit={handleLogin} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-            <input 
-              type="password" 
-              value={passwordInput}
-              onChange={(e) => setPasswordInput(e.target.value)}
-              className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all"
-              placeholder="Masukkan password admin"
-              autoFocus
-            />
-          </div>
-          {loginError && <p className="text-red-500 text-sm text-center">{loginError}</p>}
-          <button 
-            type="submit" 
-            className="w-full bg-primary hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-lg shadow-blue-500/30 transition-all"
-          >
-            Masuk Dashboard
-          </button>
-        </form>
-      </div>
-    </div>
-  );
-
-  const renderDashboard = () => {
-    // Logic Stats
-    const totalLaki = submissions.filter(s => s.jenisKelamin === 'Laki-laki').length;
-    const totalPerempuan = submissions.filter(s => s.jenisKelamin === 'Perempuan').length;
-    const hitungGelombang = (nama: string) =>
-      submissions.filter(s => getGelombang(s.tanggalPendaftaran, daftarGelombang) === nama).length;
-    const totalDiLuar = hitungGelombang(DI_LUAR_GELOMBANG);
-
-    // Logic Pencarian + Filter Gelombang (client-side, atas data yang sudah dimuat)
-    const kataKunci = searchQuery.trim().toLowerCase();
-    const filteredSubmissions = submissions.filter(s => {
-      if (gelombangFilter !== 'semua' && getGelombang(s.tanggalPendaftaran, daftarGelombang) !== gelombangFilter) return false;
-      if (!kataKunci) return true;
-      return [s.namaLengkap, s.namaAyah, s.namaIbu, s.namaWali, s.asalSekolah, s.noWhatsapp, s.email]
-        .some(f => (f || '').toLowerCase().includes(kataKunci));
-    });
-    const resetPencarian = () => { setSearchQuery(''); setGelombangFilter('semua'); setCurrentPage(1); };
-
-    // Logic Pagination (mengikuti hasil filter)
-    const indexOfLastItem = currentPage * ITEMS_PER_PAGE;
-    const indexOfFirstItem = indexOfLastItem - ITEMS_PER_PAGE;
-    const currentItems = filteredSubmissions.slice(indexOfFirstItem, indexOfLastItem);
-    const totalPages = Math.ceil(filteredSubmissions.length / ITEMS_PER_PAGE);
-
-    const handleNextPage = () => {
-      if (currentPage < totalPages) setCurrentPage(prev => prev + 1);
-    };
-
-    const handlePrevPage = () => {
-      if (currentPage > 1) setCurrentPage(prev => prev - 1);
-    };
-
-    return (
-      <div className="max-w-[95%] mx-auto py-8 animate-fade-in-up">
-        {/* Header Dashboard */}
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-6 gap-4">
-          <div>
-            <h2 className="text-2xl font-bold text-gray-800 mb-1">Dashboard Admin</h2>
-            <p className="text-gray-500 text-sm">Kelola pendaftaran dan pengaturan sistem</p>
-          </div>
-        </div>
-
-        {/* Tab Navigation */}
-        <div className="flex gap-2 mb-6 border-b border-gray-200">
-          <button
-            onClick={() => setAdminTab('data')}
-            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors border-b-2 -mb-px ${
-              adminTab === 'data'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            <Database className="w-4 h-4" />
-            Data Pendaftar
-          </button>
-          <button
-            onClick={() => setAdminTab('notification')}
-            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors border-b-2 -mb-px ${
-              adminTab === 'notification'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            <Bell className="w-4 h-4" />
-            Manajemen Notifikasi
-            {notificationSettings.isActive && (
-              <span className={`w-2 h-2 rounded-full ${notificationSettings.type === 'blocking' ? 'bg-red-500' : 'bg-blue-500'}`}></span>
-            )}
-          </button>
-          <button
-            onClick={() => setAdminTab('gelombang')}
-            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors border-b-2 -mb-px ${
-              adminTab === 'gelombang'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            <Layers className="w-4 h-4" />
-            Gelombang
-          </button>
-          <button
-            onClick={() => setAdminTab('pesanWa')}
-            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors border-b-2 -mb-px ${
-              adminTab === 'pesanWa'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            <Send className="w-4 h-4" />
-            Pesan WA
-          </button>
-        </div>
-
-        {/* Tab Content: Data Pendaftar */}
-        {adminTab === 'data' && (
-          <>
-            {/* Pencarian + Refresh */}
-            <div className="mb-4 space-y-3">
-              <div className="flex flex-col md:flex-row gap-3 md:items-center justify-between">
-                <div className="relative w-full md:max-w-md">
-                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    ref={searchInputRef}
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-                    placeholder="Cari nama, nama ayah/ibu, asal sekolah, WhatsApp, atau email..."
-                    className="w-full pl-10 pr-9 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all text-sm"
-                  />
-                  {searchQuery && (
-                    <button
-                      onClick={() => { setSearchQuery(''); setCurrentPage(1); }}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100"
-                      title="Hapus pencarian"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-                <button
-                  onClick={fetchSubmissions}
-                  disabled={isLoadingDashboard}
-                  className="flex items-center justify-center gap-2 text-white bg-primary hover:bg-blue-700 px-4 py-2 rounded-lg transition-colors disabled:opacity-50 shadow-sm"
-                >
-                  <RefreshCw className={`w-4 h-4 ${isLoadingDashboard ? 'animate-spin' : ''}`} />
-                  Refresh Data
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {['semua', ...daftarGelombang.map(g => g.nama), DI_LUAR_GELOMBANG].map((f) => (
-                  <button
-                    key={f}
-                    onClick={() => { setGelombangFilter(f); setCurrentPage(1); }}
-                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${
-                      gelombangFilter === f
-                        ? 'bg-primary text-white'
-                        : 'bg-white text-gray-600 border border-gray-300 hover:bg-gray-50'
-                    }`}
-                  >
-                    {f === 'semua' ? 'Semua' : f}
-                  </button>
-                ))}
-                <span className="text-xs text-gray-500 ml-1">
-                  {filteredSubmissions.length} dari {submissions.length} pendaftar
-                </span>
-                <span className="text-xs text-gray-400 ml-auto hidden md:inline">Tekan / untuk mencari</span>
-              </div>
-            </div>
-
-            {/* Stats Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
-              {/* Card Total */}
-              <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-500">Total Pendaftar</p>
-                  <p className="text-3xl font-bold text-gray-800 mt-1">{submissions.length}</p>
-                </div>
-                <div className="p-3 bg-indigo-50 rounded-full">
-                  <Users className="w-6 h-6 text-indigo-600" />
-                </div>
-              </div>
-
-              {/* Card Laki-laki */}
-              <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-500">Laki-laki</p>
-                  <p className="text-3xl font-bold text-blue-600 mt-1">{totalLaki}</p>
-                </div>
-                <div className="p-3 bg-blue-50 rounded-full">
-                  <UserCheck className="w-6 h-6 text-blue-600" />
-                </div>
-              </div>
-
-              {/* Card Perempuan */}
-              <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-500">Perempuan</p>
-                  <p className="text-3xl font-bold text-pink-600 mt-1">{totalPerempuan}</p>
-                </div>
-                <div className="p-3 bg-pink-50 rounded-full">
-                  <UserCheck className="w-6 h-6 text-pink-600" />
-                </div>
-              </div>
-
-              {/* Kartu per Gelombang */}
-              {daftarGelombang.map((g, i) => {
-                const w = warnaGelombang(g.nama, daftarGelombang);
-                return (
-                  <div key={g.id} className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-medium text-gray-500">{g.nama}</p>
-                      <p className={`text-3xl font-bold ${w.kartu} mt-1`}>{hitungGelombang(g.nama)}</p>
-                    </div>
-                    <div className={`p-3 ${w.ikon} rounded-full`}>
-                      <span className={`${w.badge} font-bold text-sm`}>G{i + 1}</span>
-                    </div>
-                  </div>
-                );
-              })}
-
-              {/* Kartu Di luar gelombang (hanya bila ada) */}
-              {totalDiLuar > 0 && (
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-500">Di luar gelombang</p>
-                    <p className="text-3xl font-bold text-gray-600 mt-1">{totalDiLuar}</p>
-                  </div>
-                  <div className="p-3 bg-gray-50 rounded-full">
-                    <span className="text-gray-600 font-bold text-sm">–</span>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Table Section */}
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col h-full">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="bg-gray-50 text-gray-700 border-b border-gray-200 font-semibold uppercase text-xs tracking-wider">
-                    <tr>
-                      <th className="px-6 py-4 whitespace-nowrap">No</th>
-                      <th className="px-6 py-4 whitespace-nowrap">Tanggal Pendaftar</th>
-                      <th className="px-6 py-4 whitespace-nowrap">Gelombang</th>
-                      <th className="px-6 py-4 whitespace-nowrap">Nama Lengkap</th>
-                      <th className="px-6 py-4 whitespace-nowrap">Jenis Kelamin</th>
-                      <th className="px-6 py-4 whitespace-nowrap">Nama Ayah</th>
-                      <th className="px-6 py-4 whitespace-nowrap">Nama Ibu</th>
-                      <th className="px-6 py-4 whitespace-nowrap">Whatsapp</th>
-                      <th className="px-6 py-4 whitespace-nowrap">Email</th>
-                      <th className="px-6 py-4 whitespace-nowrap text-center">Bukti Transfer</th>
-                      <th className="px-6 py-4 whitespace-nowrap text-center">Foto Siswa</th>
-                      <th className="px-6 py-4 whitespace-nowrap text-center">Kartu Keluarga</th>
-                      <th className="px-6 py-4 whitespace-nowrap text-center">Akta Kelahiran</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {submissions.length === 0 ? (
-                      isLoadingDashboard ? (
-                        <tr>
-                          <td colSpan={13} className="px-6 py-12 text-center text-gray-500">
-                            <div className="flex justify-center items-center gap-2">
-                              <RefreshCw className="w-5 h-5 animate-spin text-primary" /> Mengambil data...
-                            </div>
-                          </td>
-                        </tr>
-                      ) : (
-                        <tr>
-                          <td colSpan={13} className="px-6 py-12 text-center text-gray-400">
-                            Belum ada data pendaftaran yang masuk.
-                          </td>
-                        </tr>
-                      )
-                    ) : currentItems.length === 0 ? (
-                      <tr>
-                        <td colSpan={13} className="px-6 py-12 text-center">
-                          <p className="text-gray-500">Tidak ada data yang cocok dengan pencarian</p>
-                          <button
-                            onClick={resetPencarian}
-                            className="mt-3 px-4 py-2 text-sm font-medium text-primary bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors"
-                          >
-                            Reset pencarian
-                          </button>
-                        </td>
-                      </tr>
-                    ) : (
-                      currentItems.map((data, index) => {
-                        const gelombang = getGelombang(data.tanggalPendaftaran, daftarGelombang);
-                        const warnaPill = warnaGelombang(gelombang, daftarGelombang);
-                        return (
-                          <tr key={data.id} className="hover:bg-gray-50 transition-colors">
-                            <td className="px-6 py-4 whitespace-nowrap text-gray-500">{indexOfFirstItem + index + 1}</td>
-                            <td className="px-6 py-4 whitespace-nowrap text-gray-600">{data.tanggalPendaftaran ? data.tanggalPendaftaran.split('T')[0] : '-'}</td>
-                            <td className="px-6 py-4 whitespace-nowrap">
-                              <span className={`px-2 py-1 rounded-full text-xs font-semibold ${warnaPill.pill}`}>
-                                {gelombang}
-                              </span>
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-900">{sorotTeks(data.namaLengkap || '', searchQuery)}</td>
-                            <td className="px-6 py-4 whitespace-nowrap">
-                              <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
-                                data.jenisKelamin === 'Laki-laki'
-                                  ? 'bg-blue-100 text-blue-700'
-                                  : data.jenisKelamin === 'Perempuan'
-                                  ? 'bg-pink-100 text-pink-700'
-                                  : 'bg-gray-100 text-gray-600'
-                              }`}>
-                                {data.jenisKelamin || '-'}
-                              </span>
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-gray-600">{sorotTeks(data.namaAyah || '', searchQuery)}</td>
-                            <td className="px-6 py-4 whitespace-nowrap text-gray-600">{sorotTeks(data.namaIbu || '', searchQuery)}</td>
-                            <td className="px-6 py-4 whitespace-nowrap text-green-600 font-medium">
-                              {data.noWhatsapp ? (
-                                <a href={tautanWaPendaftar(data.noWhatsapp, data.namaLengkap || '', pesanWa)} target="_blank" rel="noopener noreferrer" className="hover:underline" title="Kirim pesan WA ke pendaftar">
-                                  {sorotTeks(data.noWhatsapp, searchQuery)}
-                                </a>
-                              ) : '-'}
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-gray-600">{sorotTeks(data.email || '', searchQuery)}</td>
-
-                            {/* Link Drive Columns */}
-                            <td className="px-6 py-4 whitespace-nowrap text-center">
-                              {data.linkTransfer ? (
-                                <a href={data.linkTransfer} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 bg-blue-50 px-3 py-1 rounded-full text-xs font-semibold transition-colors">
-                                  Lihat <ExternalLink className="w-3 h-3" />
-                                </a>
-                              ) : <span className="text-gray-400">-</span>}
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-center">
-                              {data.linkFoto ? (
-                                <a href={data.linkFoto} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 bg-blue-50 px-3 py-1 rounded-full text-xs font-semibold transition-colors">
-                                  Lihat <ExternalLink className="w-3 h-3" />
-                                </a>
-                              ) : <span className="text-gray-400">-</span>}
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-center">
-                              {data.linkKK ? (
-                                <a href={data.linkKK} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 bg-blue-50 px-3 py-1 rounded-full text-xs font-semibold transition-colors">
-                                  Lihat <ExternalLink className="w-3 h-3" />
-                                </a>
-                              ) : <span className="text-gray-400">-</span>}
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-center">
-                              {data.linkAkta ? (
-                                <a href={data.linkAkta} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 bg-blue-50 px-3 py-1 rounded-full text-xs font-semibold transition-colors">
-                                  Lihat <ExternalLink className="w-3 h-3" />
-                                </a>
-                              ) : <span className="text-gray-400">-</span>}
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Pagination Controls */}
-              {filteredSubmissions.length > 0 && (
-                <div className="bg-white px-6 py-4 border-t border-gray-200 flex items-center justify-between">
-                  <span className="text-sm text-gray-500">
-                    Menampilkan <span className="font-medium text-gray-900">{indexOfFirstItem + 1}</span> - <span className="font-medium text-gray-900">{Math.min(indexOfLastItem, filteredSubmissions.length)}</span> dari <span className="font-medium text-gray-900">{filteredSubmissions.length}</span> data
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={handlePrevPage}
-                      disabled={currentPage === 1}
-                      className="p-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                      title="Halaman Sebelumnya"
-                    >
-                      <ChevronLeft className="w-4 h-4 text-gray-600" />
-                    </button>
-                    <div className="px-4 py-2 bg-gray-100 rounded-lg text-sm font-medium text-gray-700">
-                      Halaman {currentPage} dari {totalPages}
-                    </div>
-                    <button
-                      onClick={handleNextPage}
-                      disabled={currentPage === totalPages}
-                      className="p-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                      title="Halaman Selanjutnya"
-                    >
-                      <ChevronRight className="w-4 h-4 text-gray-600" />
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </>
-        )}
-
-        {/* Tab Content: Notification Management */}
-        {adminTab === 'notification' && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Settings Panel */}
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-              <h3 className="text-lg font-bold text-gray-800 mb-6 flex items-center gap-2">
-                <Bell className="w-5 h-5 text-primary" />
-                Pengaturan Notifikasi
-              </h3>
-
-              <div className="space-y-6">
-                {/* Toggle Active */}
-                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                  <div className="flex items-center gap-3">
-                    {notificationSettings.isActive ? (
-                      <Eye className="w-5 h-5 text-green-600" />
-                    ) : (
-                      <EyeOff className="w-5 h-5 text-gray-400" />
-                    )}
-                    <div>
-                      <p className="font-medium text-gray-800">Status Notifikasi</p>
-                      <p className="text-sm text-gray-500">
-                        {notificationSettings.isActive ? 'Aktif - Notifikasi akan muncul' : 'Nonaktif - Tidak ada notifikasi'}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => handleNotificationChange('isActive', !notificationSettings.isActive)}
-                    className={`relative w-14 h-7 rounded-full transition-colors ${
-                      notificationSettings.isActive ? 'bg-green-500' : 'bg-gray-300'
-                    }`}
-                  >
-                    <span className={`absolute top-0.5 left-0.5 w-6 h-6 bg-white rounded-full shadow transition-transform ${
-                      notificationSettings.isActive ? 'translate-x-7' : 'translate-x-0'
-                    }`}></span>
-                  </button>
-                </div>
-
-                {/* Type Selection */}
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">Tipe Notifikasi</label>
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      onClick={() => handleNotificationChange('type', 'info')}
-                      className={`p-4 rounded-lg border-2 text-left transition-all ${
-                        notificationSettings.type === 'info'
-                          ? 'border-blue-500 bg-blue-50'
-                          : 'border-gray-200 hover:border-gray-300'
-                      }`}
-                    >
-                      <p className="font-semibold text-gray-800">Info</p>
-                      <p className="text-xs text-gray-500 mt-1">Bisa ditutup, user bisa lanjut mengisi form</p>
-                    </button>
-                    <button
-                      onClick={() => handleNotificationChange('type', 'blocking')}
-                      className={`p-4 rounded-lg border-2 text-left transition-all ${
-                        notificationSettings.type === 'blocking'
-                          ? 'border-red-500 bg-red-50'
-                          : 'border-gray-200 hover:border-gray-300'
-                      }`}
-                    >
-                      <p className="font-semibold text-gray-800">Blocking</p>
-                      <p className="text-xs text-gray-500 mt-1">Tidak bisa ditutup, user tidak bisa mengisi form</p>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Title Input */}
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">Judul Notifikasi</label>
-                  <input
-                    type="text"
-                    value={notificationSettings.title}
-                    onChange={(e) => handleNotificationChange('title', e.target.value)}
-                    placeholder={notificationSettings.type === 'blocking' ? 'Pendaftaran Ditutup' : 'Informasi Penting'}
-                    className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all"
-                  />
-                </div>
-
-                {/* Message Input */}
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">Pesan Notifikasi</label>
-                  <textarea
-                    value={notificationSettings.message}
-                    onChange={(e) => handleNotificationChange('message', e.target.value)}
-                    placeholder="Masukkan pesan yang ingin ditampilkan kepada user..."
-                    rows={4}
-                    className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all resize-none"
-                  />
-                </div>
-
-                {/* Save Button */}
-                <button
-                  onClick={saveNotificationSettings}
-                  disabled={isSavingNotification}
-                  className="w-full bg-primary hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-lg shadow-blue-500/30 transition-all flex items-center justify-center gap-2 disabled:opacity-70"
-                >
-                  {isSavingNotification ? (
-                    <>
-                      <RefreshCw className="w-5 h-5 animate-spin" />
-                      Menyimpan...
-                    </>
-                  ) : (
-                    <>
-                      <Save className="w-5 h-5" />
-                      Simpan Pengaturan
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Preview Panel */}
-            <div className="space-y-6">
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <h3 className="text-lg font-bold text-gray-800 mb-4">Preview Notifikasi</h3>
-                <NotificationPreview notification={notificationSettings} />
-              </div>
-
-              {/* Info Box */}
-              <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
-                <h4 className="font-semibold text-blue-800 mb-2">Informasi:</h4>
-                <ul className="text-sm text-blue-700 space-y-1 list-disc pl-4">
-                  <li><strong>Info:</strong> Notifikasi akan muncul saat user membuka halaman form. User dapat menutup notifikasi dan melanjutkan pengisian form.</li>
-                  <li><strong>Blocking:</strong> Notifikasi tidak dapat ditutup dan user tidak bisa mengisi form. Gunakan fitur ini untuk menutup pendaftaran sementara.</li>
-                  <li>Pengaturan disimpan di browser admin. Untuk melihat perubahan di sisi user, pastikan user me-refresh halaman.</li>
-                </ul>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Tab Content: Gelombang */}
-        {adminTab === 'gelombang' && (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <h3 className="text-lg font-bold text-gray-800 mb-2 flex items-center gap-2">
-              <Layers className="w-5 h-5 text-primary" />
-              Pengaturan Gelombang
-            </h3>
-
-            <div className="space-y-3">
-              {daftarGelombang.map((g) => (
-                <div key={g.id} className="flex flex-col md:flex-row gap-3 md:items-center p-4 bg-gray-50 rounded-lg">
-                  <input
-                    type="text"
-                    value={g.nama}
-                    onChange={(e) => ubahGelombang(g.id, 'nama', e.target.value)}
-                    placeholder="Nama gelombang"
-                    className="flex-1 px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none text-sm font-medium"
-                  />
-                  <div className="flex gap-2 items-center">
-                    <input
-                      type="date"
-                      value={g.tanggalMulai || ''}
-                      onChange={(e) => ubahGelombang(g.id, 'tanggalMulai', e.target.value)}
-                      className="px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none text-sm"
-                    />
-                    <span className="text-gray-400 text-sm">s.d.</span>
-                    <input
-                      type="date"
-                      value={g.tanggalAkhir || ''}
-                      onChange={(e) => ubahGelombang(g.id, 'tanggalAkhir', e.target.value)}
-                      className="px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none text-sm"
-                    />
-                  </div>
-                  <span className="text-xs text-gray-500 whitespace-nowrap">{hitungGelombang(g.nama)} pendaftar</span>
-                  <button
-                    onClick={() => setHapusGelombang(g)}
-                    className="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-full transition-colors self-start md:self-auto"
-                    title={`Hapus ${g.nama}`}
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <button
-              onClick={tambahGelombang}
-              className="mt-4 w-full py-3 border-2 border-dashed border-gray-300 rounded-lg text-sm font-medium text-gray-600 hover:border-primary hover:text-primary transition-colors"
-            >
-              + Tambah Gelombang
-            </button>
-
-            <button
-              onClick={saveGelombang}
-              disabled={isSavingGelombang}
-              className="mt-4 w-full bg-primary hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-lg shadow-blue-500/30 transition-all flex items-center justify-center gap-2 disabled:opacity-70"
-            >
-              {isSavingGelombang ? (
-                <>
-                  <RefreshCw className="w-5 h-5 animate-spin" />
-                  Menyimpan...
-                </>
-              ) : (
-                <>
-                  <Save className="w-5 h-5" />
-                  Simpan Pengaturan Gelombang
-                </>
-              )}
-            </button>
-          </div>
-        )}
-
-        {adminTab === 'pesanWa' && (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <h3 className="text-lg font-bold text-gray-800 mb-2 flex items-center gap-2">
-              <Send className="w-5 h-5 text-primary" />
-              Pengaturan Pesan WhatsApp
-            </h3>
-            <p className="text-sm text-gray-500 mb-6">
-              Pesan ini terisi otomatis saat nomor WA pendaftar diklik di tabel.
-              Gunakan <code className="bg-gray-100 px-1 rounded">{'{nama}'}</code> untuk nama anak
-              dan <code className="bg-gray-100 px-1 rounded">{'{linkGrup}'}</code> untuk tautan grup.
-              Kosongkan tautan grup untuk menghilangkan ajakan bergabung.
-            </p>
-
-            <div className="space-y-5">
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">Teks Pesan</label>
-                <textarea
-                  value={pesanWa.pesan}
-                  onChange={(e) => setPesanWa(prev => ({ ...prev, pesan: e.target.value }))}
-                  rows={9}
-                  className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none text-sm whitespace-pre-wrap"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">Tautan Grup WhatsApp</label>
-                <input
-                  type="text"
-                  value={pesanWa.linkGrup}
-                  onChange={(e) => setPesanWa(prev => ({ ...prev, linkGrup: e.target.value }))}
-                  placeholder="https://chat.whatsapp.com/..."
-                  className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">Pratinjau (nama contoh: Ahmad)</label>
-                <div className="p-4 bg-green-50 border border-green-200 rounded-lg text-sm text-gray-800 whitespace-pre-wrap">
-                  {terapkanTemplateWa(pesanWa.pesan, 'Ahmad', pesanWa.linkGrup)}
-                </div>
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-3">
-                <button
-                  onClick={savePesanWa}
-                  disabled={isSavingPesanWa}
-                  className="flex-1 bg-primary hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-lg shadow-blue-500/30 transition-all flex items-center justify-center gap-2 disabled:opacity-70"
-                >
-                  {isSavingPesanWa ? (
-                    <>
-                      <RefreshCw className="w-5 h-5 animate-spin" />
-                      Menyimpan...
-                    </>
-                  ) : (
-                    <>
-                      <Save className="w-5 h-5" />
-                      Simpan Pengaturan Pesan WA
-                    </>
-                  )}
-                </button>
-                <button
-                  onClick={() => setPesanWa(INITIAL_PESAN_WA)}
-                  className="px-5 py-3 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors"
-                >
-                  Kembalikan ke Teks Awal
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Modal konfirmasi hapus gelombang */}
-        {hapusGelombang && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-            <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 animate-fade-in-up">
-              <h3 className="text-xl font-bold text-center text-gray-900 mb-2">Hapus {hapusGelombang.nama}?</h3>
-              <p className="text-center text-gray-500 mb-6">
-                Gelombang ini akan dihapus. Pendaftar di dalamnya akan dihitung ulang ke gelombang lain
-                atau "Di luar gelombang" setelah disimpan.
-              </p>
-              <div className="flex gap-3 justify-center">
-                <button
-                  onClick={() => setHapusGelombang(null)}
-                  className="px-5 py-2.5 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors"
-                >
-                  Batal
-                </button>
-                <button
-                  onClick={() => {
-                    setDaftarGelombang(prev => prev.filter(g => g.id !== hapusGelombang.id));
-                    setHapusGelombang(null);
-                  }}
-                  className="px-5 py-2.5 text-white bg-red-600 hover:bg-red-700 rounded-lg font-medium shadow-lg transition-all"
-                >
-                  Ya, Hapus
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  const renderForm = () => (
-    <div className="max-w-4xl mx-auto px-4 py-8 animate-fade-in-up relative">
-      {/* Blocking Overlay */}
-      {isFormBlocked && (
-        <div className="absolute inset-0 bg-white/80 z-20 flex items-center justify-center">
-          <div className="text-center p-8">
-            <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Bell className="w-8 h-8 text-red-600" />
-            </div>
-            <h3 className="text-xl font-bold text-red-800 mb-2">Pendaftaran Ditutup Sementara</h3>
-            <p className="text-gray-600">{pesanOverlay}</p>
-          </div>
-        </div>
-      )}
-
-      <InfoHeader />
-
-      <form key={formKey} onSubmit={onPreSubmit} noValidate>
-        {/* Data Siswa */}
-        <FormSection title="Data Calon Siswa" icon={<User className="w-5 h-5" />}>
-            <InputField 
-              label="Nama Lengkap" 
-              name="namaLengkap" 
-              value={formData.namaLengkap} 
-              onChange={handleChange} 
-              placeholder="Sesuai Akta Lahir" 
-              required 
-              error={errors.namaLengkap}
-            />
-            <SelectField 
-              label="Jenis Kelamin" 
-              name="jenisKelamin"
-              value={formData.jenisKelamin}
-              onChange={handleChange}
-              options={OPTIONS.jenisKelamin}
-              required
-              error={errors.jenisKelamin}
-            />
-            <InputField 
-              label="NIK" 
-              name="nik" 
-              type="number"
-              value={formData.nik} 
-              onChange={handleChange} 
-              required
-              error={errors.nik}
-            />
-            <InputField 
-              label="Nomor KK" 
-              name="noKK" 
-              type="number"
-              value={formData.noKK} 
-              onChange={handleChange} 
-              required
-              error={errors.noKK}
-            />
-            <InputField 
-              label="Tempat Lahir" 
-              name="tempatLahir" 
-              value={formData.tempatLahir} 
-              onChange={handleChange} 
-              required
-              error={errors.tempatLahir}
-            />
-            <InputField 
-              label="Tanggal Lahir" 
-              name="tanggalLahir" 
-              type="date" 
-              value={formData.tanggalLahir} 
-              onChange={handleChange} 
-              required
-              error={errors.tanggalLahir}
-            />
-            <InputField 
-              label="NISN" 
-              name="nisn" 
-              value={formData.nisn} 
-              onChange={handleChange} 
-              required
-              error={errors.nisn}
-              helperText={
-                <span className="block space-y-1">
-                  <span className="block">NISN dapat dilihat pada halaman identitas rapor siswa atau ijazah.</span>
-                  <span className="block">Tulis tanda – apabila belum memiliki NISN atau tidak bersekolah di TK/RA.</span>
-                </span>
-              }
-            />
-            <InputField 
-              label="Asal Sekolah (TK/RA)" 
-              name="asalSekolah" 
-              value={formData.asalSekolah} 
-              onChange={handleChange} 
-              required
-              error={errors.asalSekolah}
-              helperText='Tulis tanda – apabila tidak bersekolah di TK/RA'
-            />
-            <InputField 
-              label="Alamat Asal Sekolah" 
-              name="alamatAsalSekolah" 
-              value={formData.alamatAsalSekolah} 
-              onChange={handleChange} 
-              required
-              error={errors.alamatAsalSekolah}
-              helperText='Tulis tanda – apabila tidak bersekolah di TK/RA'
-            />
-            <InputField 
-              label="Anak Keberapa" 
-              name="anakKeberapa" 
-              type="number"
-              value={formData.anakKeberapa} 
-              onChange={handleChange} 
-              required
-              error={errors.anakKeberapa}
-            />
-             <InputField 
-              label="Jumlah Saudara" 
-              name="jumlahSaudara" 
-              type="number"
-              value={formData.jumlahSaudara} 
-              onChange={handleChange} 
-              required
-              error={errors.jumlahSaudara}
-            />
-            <InputField 
-              label="Tinggi Badan (cm)" 
-              name="tinggiBadan" 
-              type="number"
-              value={formData.tinggiBadan} 
-              onChange={handleChange} 
-              required
-              error={errors.tinggiBadan}
-            />
-            <InputField 
-              label="Berat Badan (kg)" 
-              name="beratBadan" 
-              type="number"
-              value={formData.beratBadan} 
-              onChange={handleChange} 
-              required
-              error={errors.beratBadan}
-            />
-            <InputField 
-              label="Riwayat Penyakit" 
-              name="riwayatPenyakit" 
-              value={formData.riwayatPenyakit} 
-              onChange={handleChange} 
-            />
-            <InputField 
-              label="Kelainan Jasmani" 
-              name="kelainanJasmani" 
-              value={formData.kelainanJasmani} 
-              onChange={handleChange} 
-            />
-          </FormSection>
-
-          {/* Alamat & Tempat Tinggal */}
-          <FormSection title="Alamat & Tempat Tinggal" icon={<MapPin className="w-5 h-5" />}>
-            <InputField 
-              label="Alamat Jalan" 
-              name="alamatJalan" 
-              className="md:col-span-2"
-              value={formData.alamatJalan} 
-              onChange={handleChange} 
-              placeholder="Nama Jalan, Gg, No. Rumah"
-              required
-              error={errors.alamatJalan}
-            />
-            <InputField 
-              label="Desa / Kelurahan" 
-              name="desaKelurahan" 
-              value={formData.desaKelurahan} 
-              onChange={handleChange} 
-              required
-              error={errors.desaKelurahan}
-            />
-            <InputField 
-              label="Kecamatan" 
-              name="kecamatan" 
-              value={formData.kecamatan} 
-              onChange={handleChange} 
-              required
-              error={errors.kecamatan}
-            />
-            <InputField 
-              label="RT / RW" 
-              name="rtRw" 
-              value={formData.rtRw} 
-              onChange={handleChange} 
-              placeholder="Contoh: 001/002"
-            />
-            <SelectField
-              label="Tempat Tinggal"
-              name="tempatTinggal"
-              value={formData.tempatTinggal}
-              onChange={handleChange}
-              options={OPTIONS.tempatTinggal}
-              required
-              error={errors.tempatTinggal}
-            />
-            {formData.tempatTinggal === 'Lainnya' && (
-              <InputField
-                label="Tempat Tinggal Lainnya"
-                name="tempatTinggalLainnya"
-                value={formData.tempatTinggalLainnya}
-                onChange={handleChange}
-                placeholder="Tulis di sini"
-                required
-                error={errors.tempatTinggalLainnya}
-              />
-            )}
-            <SelectField
-              label="Moda Transportasi"
-              name="modaTransportasi"
-              value={formData.modaTransportasi}
-              onChange={handleChange}
-              options={OPTIONS.modaTransportasi}
-              required
-              error={errors.modaTransportasi}
-            />
-            {formData.modaTransportasi === 'Lainnya' && (
-              <InputField
-                label="Moda Transportasi Lainnya"
-                name="modaTransportasiLainnya"
-                value={formData.modaTransportasiLainnya}
-                onChange={handleChange}
-                placeholder="Tulis di sini"
-                required
-                error={errors.modaTransportasiLainnya}
-              />
-            )}
-            <InputField 
-              label="Jarak Rumah ke SD IT Nurul Kautsar (km)" 
-              name="jarakSekolah" 
-              type="number"
-              step="0.1" 
-              value={formData.jarakSekolah} 
-              onChange={handleChange} 
-              required
-              error={errors.jarakSekolah}
-            />
-          </FormSection>
-
-          {/* Data Orang Tua */}
-          <FormSection title="Data Orang Tua" icon={<Users className="w-5 h-5" />}>
-            <div className="md:col-span-2 text-lg font-semibold text-gray-700 border-b pb-2 mt-2 mb-4">Ayah Kandung</div>
-            
-            <InputField label="Nama Ayah" name="namaAyah" value={formData.namaAyah} onChange={handleChange} placeholder="Sesuai KK" required error={errors.namaAyah} />
-            <InputField label="NIK Ayah" name="nikAyah" type="number" value={formData.nikAyah} onChange={handleChange} required error={errors.nikAyah} />
-            <InputField label="Tanggal Lahir Ayah" name="tanggalLahirAyah" type="date" value={formData.tanggalLahirAyah} onChange={handleChange} required error={errors.tanggalLahirAyah} />
-            <SelectField label="Pendidikan Terakhir" name="pendidikanAyah" value={formData.pendidikanAyah} onChange={handleChange} options={OPTIONS.pendidikan} required error={errors.pendidikanAyah} />
-            {formData.pendidikanAyah === 'Lainnya' && (
-              <InputField label="Pendidikan Terakhir Ayah Lainnya" name="pendidikanAyahLainnya" value={formData.pendidikanAyahLainnya} onChange={handleChange} placeholder="Tulis di sini" required error={errors.pendidikanAyahLainnya} />
-            )}
-            <InputField label="Pekerjaan Ayah" name="pekerjaanAyah" value={formData.pekerjaanAyah} onChange={handleChange} required error={errors.pekerjaanAyah} />
-            <SelectField label="Penghasilan Ayah" name="penghasilanAyah" value={formData.penghasilanAyah} onChange={handleChange} options={OPTIONS.penghasilan} required error={errors.penghasilanAyah} />
-
-            <div className="md:col-span-2 text-lg font-semibold text-gray-700 border-b pb-2 mt-6 mb-4">Ibu Kandung</div>
-
-            <InputField label="Nama Ibu" name="namaIbu" value={formData.namaIbu} onChange={handleChange} placeholder="Sesuai KK" required error={errors.namaIbu} />
-            <InputField label="NIK Ibu" name="nikIbu" type="number" value={formData.nikIbu} onChange={handleChange} required error={errors.nikIbu} />
-            <InputField label="Tanggal Lahir Ibu" name="tanggalLahirIbu" type="date" value={formData.tanggalLahirIbu} onChange={handleChange} required error={errors.tanggalLahirIbu} />
-            <SelectField label="Pendidikan Terakhir" name="pendidikanIbu" value={formData.pendidikanIbu} onChange={handleChange} options={OPTIONS.pendidikan} required error={errors.pendidikanIbu} />
-            {formData.pendidikanIbu === 'Lainnya' && (
-              <InputField label="Pendidikan Terakhir Ibu Lainnya" name="pendidikanIbuLainnya" value={formData.pendidikanIbuLainnya} onChange={handleChange} placeholder="Tulis di sini" required error={errors.pendidikanIbuLainnya} />
-            )}
-            <InputField label="Pekerjaan Ibu" name="pekerjaanIbu" value={formData.pekerjaanIbu} onChange={handleChange} required error={errors.pekerjaanIbu} />
-            <SelectField label="Penghasilan Ibu" name="penghasilanIbu" value={formData.penghasilanIbu} onChange={handleChange} options={OPTIONS.penghasilan} required error={errors.penghasilanIbu} />
-          </FormSection>
-
-          {/* Data Wali (Opsional) */}
-          <FormSection title="Data Wali (Opsional)" icon={<User className="w-5 h-5" />}>
-             <InputField label="Nama Wali" name="namaWali" value={formData.namaWali} onChange={handleChange} />
-             <InputField label="NIK Wali" name="nikWali" type="number" value={formData.nikWali} onChange={handleChange} />
-             <InputField label="Tanggal Lahir Wali" name="tanggalLahirWali" type="date" value={formData.tanggalLahirWali} onChange={handleChange} />
-             <SelectField label="Pendidikan Terakhir" name="pendidikanWali" value={formData.pendidikanWali} onChange={handleChange} options={OPTIONS.pendidikan} />
-             {formData.pendidikanWali === 'Lainnya' && (
-               <InputField label="Pendidikan Terakhir Wali Lainnya" name="pendidikanWaliLainnya" value={formData.pendidikanWaliLainnya} onChange={handleChange} placeholder="Tulis di sini" error={errors.pendidikanWaliLainnya} />
-             )}
-             <InputField label="Pekerjaan Wali" name="pekerjaanWali" value={formData.pekerjaanWali} onChange={handleChange} />
-             <SelectField label="Penghasilan Wali" name="penghasilanWali" value={formData.penghasilanWali} onChange={handleChange} options={OPTIONS.penghasilan} />
-          </FormSection>
-
-          {/* Kontak */}
-          <FormSection title="Kontak & Berkas" icon={<Smartphone className="w-5 h-5" />}>
-            <InputField 
-              label="Nomor Whatsapp" 
-              name="noWhatsapp" 
-              type="tel"
-              value={formData.noWhatsapp} 
-              onChange={handleChange} 
-              placeholder="08xxxxxxxxxx"
-              required
-              error={errors.noWhatsapp}
-            />
-            <InputField 
-              label="Email" 
-              name="email" 
-              type="email"
-              value={formData.email} 
-              onChange={handleChange} 
-              required
-              error={errors.email}
-              helperText={
-                <span className="block mt-1 space-y-1">
-                  <span className="block">Pastikan email yang digunakan aktif dan dapat diakses. Bukti pendaftaran akan dikirim ke email Anda.</span>
-                  <span className="block">Contoh: namasaya@gmail.com</span>
-                  <span className="block italic text-red-500">*Cukup masukkan satu alamat email. Bukti pendaftaran tidak akan terkirim apabila Anda memasukkan lebih dari satu alamat email.</span>
-                </span>
-              }
-            />
-
-            <div className="md:col-span-2 border-t my-4"></div>
-
-            <FileInputField 
-              label="Foto Calon Siswa" 
-              name="fileFoto" 
-              required 
-              onChange={handleFileChange} 
-              accept="image/*,.pdf,application/pdf"
-              helperText="File Gambar (PDF/JPG/PNG), latar belakang merah/biru. Maks. 10 MB; gambar otomatis diperkecil maks. 1 MB saat dikirim"
-              error={errors.fileFoto}
-            />
-            <FileInputField 
-              label="Kartu Keluarga (KK)" 
-              name="fileKK" 
-              required 
-              onChange={handleFileChange}
-              accept="image/*,.pdf,application/pdf"
-              helperText="File Gambar (PDF/JPG/PNG). Maks. 10 MB; gambar otomatis diperkecil maks. 1 MB saat dikirim"
-              error={errors.fileKK}
-            />
-            <FileInputField 
-              label="Akta Kelahiran" 
-              name="fileAkta" 
-              required 
-              onChange={handleFileChange}
-              accept="image/*,.pdf,application/pdf"
-              helperText="File Gambar (PDF/JPG/PNG). Maks. 10 MB; gambar otomatis diperkecil maks. 1 MB saat dikirim"
-              error={errors.fileAkta}
-            />
-            <FileInputField 
-              label="Bukti Transfer Pendaftaran" 
-              name="fileTransfer" 
-              required 
-              onChange={handleFileChange} 
-              accept="image/*,.pdf,application/pdf"
-              helperText="File Gambar (PDF/JPG/PNG). Pastikan nominal Rp 200.000,-. Maks. 10 MB; gambar otomatis diperkecil maks. 1 MB saat dikirim"
-              error={errors.fileTransfer}
-            />
-          </FormSection>
-
-        {/* Submit Action */}
-        <div className="mt-8 flex flex-col items-center justify-center gap-4">
-          <button 
-            type="submit" 
-            className="bg-primary hover:bg-secondary text-white px-12 py-3 rounded-xl font-bold text-lg shadow-lg shadow-blue-500/30 transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2 w-full md:w-auto"
-          >
-            <Send className="w-5 h-5" />
-            Kirim Formulir
-          </button>
-        </div>
-      </form>
-    </div>
-  );
-
-  return (
-    <div className="min-h-screen pb-12 bg-gray-50 font-sans">
-      {renderHeader()}
-      
-      {currentView === 'form' && renderForm()}
-      {currentView === 'login' && renderLoginForm()}
-      {currentView === 'dashboard' && renderDashboard()}
-
-      {/* Overlays */}
-      <ConfirmDialog
-        isOpen={showConfirm}
-        onCancel={() => setShowConfirm(false)}
-        onConfirm={onFinalSubmit}
-        isSubmitting={isSubmitting}
-      />
-
-      <SuccessNotification
-        isOpen={showSuccess}
-        onClose={() => setShowSuccess(false)}
-      />
-
-      {/* User Notification Modal */}
-      {showUserNotification && (
-        <UserNotificationModal
-          notification={notifikasiEfektif}
-          onClose={handleCloseUserNotification}
-          isBlocked={isFormBlocked}
-          onAdminLogin={() => {
-            setShowUserNotification(false);
-            setCurrentView('login');
-          }}
-        />
-      )}
-    </div>
-  );
+export interface StudentFormData {
+  // Data Siswa
+  namaLengkap: string;
+  jenisKelamin: string;
+  nisn: string;
+  asalSekolah: string;
+  alamatAsalSekolah: string;
+  nik: string;
+  noKK: string;
+  tempatLahir: string;
+  tanggalLahir: string;
+  alamatJalan: string;
+  desaKelurahan: string;
+  kecamatan: string;
+  rtRw: string;
+  tempatTinggal: string;
+  tempatTinggalLainnya: string;
+  modaTransportasi: string;
+  modaTransportasiLainnya: string;
+  anakKeberapa: string;
+  jumlahSaudara: string;
+  tinggiBadan: string;
+  beratBadan: string;
+  jarakSekolah: string;
+  riwayatPenyakit: string;
+  kelainanJasmani: string;
+  penerimaKPS: string; // "Ya" | "Tidak"
+
+  // Ayah
+  namaAyah: string;
+  nikAyah: string;
+  tanggalLahirAyah: string;
+  pendidikanAyah: string;
+  pendidikanAyahLainnya: string;
+  pekerjaanAyah: string;
+  penghasilanAyah: string;
+
+  // Ibu
+  namaIbu: string;
+  nikIbu: string;
+  tanggalLahirIbu: string;
+  pendidikanIbu: string;
+  pendidikanIbuLainnya: string;
+  pekerjaanIbu: string;
+  penghasilanIbu: string;
+
+  // Wali (Opsional)
+  namaWali: string;
+  nikWali: string;
+  tanggalLahirWali: string;
+  pendidikanWali: string;
+  pendidikanWaliLainnya: string;
+  pekerjaanWali: string;
+  penghasilanWali: string;
+
+  // Kontak
+  noWhatsapp: string;
+  email: string;
 }
 
-export default App;
+export interface SubmittedStudentData extends StudentFormData {
+  id: number;
+  tanggalPendaftaran: string;
+  // Mock links for the dashboard
+  linkFoto: string;
+  linkKK: string;
+  linkAkta: string;
+  linkTransfer: string;
+}
+
+export const INITIAL_STATE: StudentFormData = {
+  namaLengkap: '',
+  jenisKelamin: '',
+  nisn: '',
+  asalSekolah: '',
+  alamatAsalSekolah: '',
+  nik: '',
+  noKK: '',
+  tempatLahir: '',
+  tanggalLahir: '',
+  alamatJalan: '',
+  desaKelurahan: '',
+  kecamatan: '',
+  rtRw: '',
+  tempatTinggal: '',
+  tempatTinggalLainnya: '',
+  modaTransportasi: '',
+  modaTransportasiLainnya: '',
+  anakKeberapa: '',
+  jumlahSaudara: '',
+  tinggiBadan: '',
+  beratBadan: '',
+  jarakSekolah: '',
+  riwayatPenyakit: '',
+  kelainanJasmani: '',
+  penerimaKPS: '',
+  namaAyah: '',
+  nikAyah: '',
+  tanggalLahirAyah: '',
+  pendidikanAyah: '',
+  pendidikanAyahLainnya: '',
+  pekerjaanAyah: '',
+  penghasilanAyah: '',
+  namaIbu: '',
+  nikIbu: '',
+  tanggalLahirIbu: '',
+  pendidikanIbu: '',
+  pendidikanIbuLainnya: '',
+  pekerjaanIbu: '',
+  penghasilanIbu: '',
+  namaWali: '',
+  nikWali: '',
+  tanggalLahirWali: '',
+  pendidikanWali: '',
+  pendidikanWaliLainnya: '',
+  pekerjaanWali: '',
+  penghasilanWali: '',
+  noWhatsapp: '',
+  email: '',
+};
+
+export const OPTIONS = {
+  jenisKelamin: ['Laki-laki', 'Perempuan'],
+  tempatTinggal: ['Bersama Ortu', 'Wali', 'Asrama', 'Panti Asuhan', 'Pesantren', 'Lainnya'],
+  modaTransportasi: ['Jalan Kaki', 'Angkutan Umum', 'Ojek', 'Sepeda', 'Sepeda Motor', 'Mobil Pribadi', 'Lainnya'],
+  pendidikan: ['SD/Sederajat', 'SMP/Sederajat', 'SMA/Sederajat', 'D1', 'D2', 'D3', 'S1', 'S2', 'S3', 'Tidak Sekolah', 'Lainnya'],
+  penghasilan: ['Tidak Berpenghasilan', 'Kurang dari 500.000', '500.000 - 999.999', '1.000.000 - 1.999.999', '2.000.000 - 4.999.999', '5.000.000 - 20.000.000', 'Lebih dari 20.000.000'],
+  pilihanYaTidak: ['Ya', 'Tidak']
+};
+
+// Notification System Types
+export type NotificationType = 'info' | 'blocking';
+
+export interface NotificationSettings {
+  isActive: boolean;
+  type: NotificationType;
+  title: string;
+  message: string;
+}
+
+// Pengaturan teks pesan WhatsApp pendaftar (tab "Pesan WA").
+// Template mendukung {nama} (nama anak) dan {linkGrup} (tautan grup).
+export interface PesanWaSettings {
+  pesan: string;
+  linkGrup: string;
+}
+
+export const INITIAL_NOTIFICATION: NotificationSettings = {
+  isActive: false,
+  type: 'info',
+  title: '',
+  message: ''
+};
+
+// Gelombang (Wave): satu periode pendaftaran (nama + tanggal mulai/akhir).
+// tanggalMulai/tanggalAkhir null = terbuka (tanpa batas di sisi itu).
+export interface Gelombang {
+  id: number;
+  nama: string;
+  tanggalMulai: string | null;
+  tanggalAkhir: string | null;
+}
+
+export const DI_LUAR_GELOMBANG = 'Di luar gelombang';
+
+// Cut-off lama — dipakai hanya sebagai fallback bila daftar gelombang
+// belum termuat (mis. API gagal), supaya dashboard tidak pernah rusak.
+export const GELOMBANG_CUTOFF_DATE = '2026-02-07'; // Gelombang 1 deadline
+
+// Normalisasi tanggal daftar ke YYYY-MM-DD (terima YYYY-MM-DD,
+// DD-MM-YYYY, dan ISO dengan jam). '' bila tanggal tidak asli.
+const normalisasiTanggal = (t: string): string => {
+  let s = t.split('T')[0];
+  if (/^\d{2}-\d{2}-\d{4}$/.test(s)) {
+    const [d, m, y] = s.split('-');
+    s = `${y}-${m}-${d}`;
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return '';
+  const [y, m, d] = s.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d ? s : '';
+};
+
+export const getGelombang = (tanggalPendaftaran: string, waves: Gelombang[] = []): string => {
+  if (!tanggalPendaftaran) return '-';
+  const tgl = normalisasiTanggal(tanggalPendaftaran);
+  if (!tgl) return '-';
+  if (waves.length > 0) {
+    for (const w of waves) {
+      const mulaiOk = !w.tanggalMulai || tgl >= w.tanggalMulai;
+      const akhirOk = !w.tanggalAkhir || tgl <= w.tanggalAkhir;
+      if (mulaiOk && akhirOk) return w.nama;
+    }
+    return DI_LUAR_GELOMBANG;
+  }
+  return tgl <= GELOMBANG_CUTOFF_DATE ? 'Gelombang 1' : 'Gelombang 2';
+};
+
+// Format YYYY-MM-DD ke Indonesia, cth. '2027-02-15' -> '15 Februari 2027'.
+const BULAN_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+export const formatTanggalID = (iso: string): string => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${d} ${BULAN_ID[m - 1]} ${y}`;
+};
+
+// Status kunci pendaftaran mengikuti jadwal gelombang. Daftar kosong =
+// terbuka (fallback, sama seperti klasifikasi). Pesan otomatis dipakai
+// modal + overlay saat form terkunci.
+export const statusJadwalGelombang = (waves: Gelombang[], hariIni: string): { terbuka: boolean; pesan: string } => {
+  const daftar = Array.isArray(waves) ? waves : [];
+  if (daftar.length === 0) return { terbuka: true, pesan: '' };
+  for (const w of daftar) {
+    const mulaiOk = !w.tanggalMulai || hariIni >= w.tanggalMulai;
+    const akhirOk = !w.tanggalAkhir || hariIni <= w.tanggalAkhir;
+    if (mulaiOk && akhirOk) return { terbuka: true, pesan: '' };
+  }
+  const berikutnya = daftar
+    .filter((w) => w.tanggalMulai && w.tanggalMulai > hariIni)
+    .sort((a, b) => (a.tanggalMulai! < b.tanggalMulai! ? -1 : 1))[0];
+  if (berikutnya) {
+    return { terbuka: false, pesan: `Pendaftaran ${berikutnya.nama} dibuka ${formatTanggalID(berikutnya.tanggalMulai)}.` };
+  }
+  return { terbuka: false, pesan: 'Pendaftaran sudah ditutup.' };
+};
+
+// Opsi "Lainnya" dengan ketik sendiri (30 Nov 2026). Pasangan field dropdown
+// + kolom teks ketikan. Yang TERSIMPAN adalah teks ketikan, bukan "Lainnya".
+export const FIELD_LAINNYA: { field: keyof StudentFormData; teks: keyof StudentFormData }[] = [
+  { field: 'tempatTinggal', teks: 'tempatTinggalLainnya' },
+  { field: 'modaTransportasi', teks: 'modaTransportasiLainnya' },
+  { field: 'pendidikanAyah', teks: 'pendidikanAyahLainnya' },
+  { field: 'pendidikanIbu', teks: 'pendidikanIbuLainnya' },
+  { field: 'pendidikanWali', teks: 'pendidikanWaliLainnya' },
+];
+
+// Ganti nilai "Lainnya" dengan teks ketikan (trim); kolom teksnya dibuang
+// supaya tidak ikut terkirim ke API. Mengembalikan salinan baru.
+export const terapkanLainnya = (data: StudentFormData): StudentFormData => {
+  const out = { ...data };
+  for (const { field, teks } of FIELD_LAINNYA) {
+    if (out[field] === 'Lainnya') out[field] = out[teks].trim();
+    delete (out as Record<string, unknown>)[teks];
+  }
+  return out;
+};
+
+// Error bila field = "Lainnya" tapi kolom ketikannya kosong.
+export const validasiLainnya = (data: StudentFormData): Record<string, string> => {
+  const errs: Record<string, string> = {};
+  for (const { field, teks } of FIELD_LAINNYA) {
+    if (data[field] === 'Lainnya' && !data[teks].trim()) {
+      errs[teks] = 'Tulis pilihan lainnya';
+    }
+  }
+  return errs;
+};
