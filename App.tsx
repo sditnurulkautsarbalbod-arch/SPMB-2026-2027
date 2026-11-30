@@ -1202,9 +1202,8 @@ function App() {
                   </tbody>
                 </table>
               </div>
-            </div>
 
-            {/* Pagination Controls */}
+              {/* Pagination Controls */}
             {filteredSubmissions.length > 0 && (
               <div className="bg-white px-6 py-4 border-t border-gray-200 flex items-center justify-between">
                   <span className="text-sm text-gray-500">
