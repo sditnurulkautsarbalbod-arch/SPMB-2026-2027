@@ -42,11 +42,19 @@ export function validasiGelombang(waves) {
   return null;
 }
 
+// Driver Neon mengembalikan kolom DATE sebagai objek Date — formatkan
+// ke YYYY-MM-DD (String(date).slice(0,10) salah: "Sat Feb 07").
+export function keTanggal(v) {
+  if (!v) return null;
+  if (v instanceof Date) return v.toISOString().slice(0, 10);
+  return String(v).slice(0, 10);
+}
+
 const keJson = (r) => ({
   id: r.id,
   nama: r.nama,
-  tanggalMulai: r.tanggal_mulai ? String(r.tanggal_mulai).slice(0, 10) : null,
-  tanggalAkhir: r.tanggal_akhir ? String(r.tanggal_akhir).slice(0, 10) : null,
+  tanggalMulai: keTanggal(r.tanggal_mulai),
+  tanggalAkhir: keTanggal(r.tanggal_akhir),
 });
 
 export default async (req, res) => {
