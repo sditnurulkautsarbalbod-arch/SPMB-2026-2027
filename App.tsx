@@ -909,10 +909,10 @@ function App() {
         </div>
 
         {/* Tab Navigation */}
-        <div className="flex gap-2 mb-6 border-b border-gray-200">
+        <div className="flex gap-2 mb-6 border-b border-gray-200 overflow-x-auto">
           <button
             onClick={() => setAdminTab('data')}
-            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors border-b-2 -mb-px ${
+            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm whitespace-nowrap shrink-0 transition-colors border-b-2 -mb-px ${
               adminTab === 'data'
                 ? 'border-primary text-primary'
                 : 'border-transparent text-gray-500 hover:text-gray-700'
@@ -923,7 +923,7 @@ function App() {
           </button>
           <button
             onClick={() => setAdminTab('notification')}
-            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors border-b-2 -mb-px ${
+            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm whitespace-nowrap shrink-0 transition-colors border-b-2 -mb-px ${
               adminTab === 'notification'
                 ? 'border-primary text-primary'
                 : 'border-transparent text-gray-500 hover:text-gray-700'
@@ -937,7 +937,7 @@ function App() {
           </button>
           <button
             onClick={() => setAdminTab('gelombang')}
-            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors border-b-2 -mb-px ${
+            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm whitespace-nowrap shrink-0 transition-colors border-b-2 -mb-px ${
               adminTab === 'gelombang'
                 ? 'border-primary text-primary'
                 : 'border-transparent text-gray-500 hover:text-gray-700'
@@ -948,7 +948,7 @@ function App() {
           </button>
           <button
             onClick={() => setAdminTab('pesanWa')}
-            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors border-b-2 -mb-px ${
+            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm whitespace-nowrap shrink-0 transition-colors border-b-2 -mb-px ${
               adminTab === 'pesanWa'
                 ? 'border-primary text-primary'
                 : 'border-transparent text-gray-500 hover:text-gray-700'
@@ -1018,10 +1018,10 @@ function App() {
             {/* Stats Cards */}
             <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
               {/* Card Total */}
-              <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
+              <div className="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-500">Total Pendaftar</p>
-                  <p className="text-3xl font-bold text-gray-800 mt-1">{submissions.length}</p>
+                  <p className="text-2xl md:text-3xl font-bold text-gray-800 mt-1">{submissions.length}</p>
                 </div>
                 <div className="p-3 bg-indigo-50 rounded-full">
                   <Users className="w-6 h-6 text-indigo-600" />
@@ -1029,10 +1029,10 @@ function App() {
               </div>
 
               {/* Card Laki-laki */}
-              <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
+              <div className="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-500">Laki-laki</p>
-                  <p className="text-3xl font-bold text-blue-600 mt-1">{totalLaki}</p>
+                  <p className="text-2xl md:text-3xl font-bold text-blue-600 mt-1">{totalLaki}</p>
                 </div>
                 <div className="p-3 bg-blue-50 rounded-full">
                   <UserCheck className="w-6 h-6 text-blue-600" />
@@ -1040,10 +1040,10 @@ function App() {
               </div>
 
               {/* Card Perempuan */}
-              <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
+              <div className="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-gray-500">Perempuan</p>
-                  <p className="text-3xl font-bold text-pink-600 mt-1">{totalPerempuan}</p>
+                  <p className="text-2xl md:text-3xl font-bold text-pink-600 mt-1">{totalPerempuan}</p>
                 </div>
                 <div className="p-3 bg-pink-50 rounded-full">
                   <UserCheck className="w-6 h-6 text-pink-600" />
@@ -1054,10 +1054,10 @@ function App() {
               {daftarGelombang.map((g, i) => {
                 const w = warnaGelombang(g.nama, daftarGelombang);
                 return (
-                  <div key={g.id} className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
+                  <div key={g.id} className="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
                     <div>
                       <p className="text-sm font-medium text-gray-500">{g.nama}</p>
-                      <p className={`text-3xl font-bold ${w.kartu} mt-1`}>{hitungGelombang(g.nama)}</p>
+                      <p className={`text-2xl md:text-3xl font-bold ${w.kartu} mt-1`}>{hitungGelombang(g.nama)}</p>
                     </div>
                     <div className={`p-3 ${w.ikon} rounded-full`}>
                       <span className={`${w.badge} font-bold text-sm`}>G{i + 1}</span>
@@ -1068,10 +1068,10 @@ function App() {
 
               {/* Kartu Di luar gelombang (hanya bila ada) */}
               {totalDiLuar > 0 && (
-                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
+                <div className="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
                   <div>
                     <p className="text-sm font-medium text-gray-500">Di luar gelombang</p>
-                    <p className="text-3xl font-bold text-gray-600 mt-1">{totalDiLuar}</p>
+                    <p className="text-2xl md:text-3xl font-bold text-gray-600 mt-1">{totalDiLuar}</p>
                   </div>
                   <div className="p-3 bg-gray-50 rounded-full">
                     <span className="text-gray-600 font-bold text-sm">–</span>
@@ -1081,7 +1081,7 @@ function App() {
             </div>
 
             {/* Table Section */}
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col h-full">
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden hidden md:flex flex-col h-full">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-left">
                   <thead className="bg-gray-50 text-gray-700 border-b border-gray-200 font-semibold uppercase text-xs tracking-wider">
@@ -1202,10 +1202,74 @@ function App() {
                   </tbody>
                 </table>
               </div>
+            </div>
 
-              {/* Pagination Controls */}
-              {filteredSubmissions.length > 0 && (
-                <div className="bg-white px-6 py-4 border-t border-gray-200 flex items-center justify-between">
+            {/* Kartu Pendaftar (mobile) */}
+            <div className="md:hidden space-y-3">
+              {currentItems.length === 0 ? (
+                <div className="bg-white rounded-xl shadow-sm border border-gray-200 px-6 py-12 text-center">
+                  {isLoadingDashboard ? (
+                    <p className="text-gray-500">Mengambil data...</p>
+                  ) : submissions.length === 0 ? (
+                    <p className="text-gray-400">Belum ada data pendaftaran yang masuk.</p>
+                  ) : (
+                    <>
+                      <p className="text-gray-500">Tidak ada data yang cocok dengan pencarian</p>
+                      <button
+                        onClick={resetPencarian}
+                        className="mt-3 px-4 py-2 text-sm font-medium text-primary bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors"
+                      >
+                        Reset pencarian
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : (
+                currentItems.map((data) => {
+                  const gelombang = getGelombang(data.tanggalPendaftaran, daftarGelombang);
+                  const warnaPill = warnaGelombang(gelombang, daftarGelombang);
+                  return (
+                    <div key={data.id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-gray-900">{sorotTeks(data.namaLengkap || '', searchQuery)}</p>
+                          <p className="text-xs text-gray-500 mt-0.5">{data.tanggalPendaftaran ? data.tanggalPendaftaran.split('T')[0] : '-'} • {data.jenisKelamin || '-'}</p>
+                        </div>
+                        <span className={`shrink-0 px-2 py-1 rounded-full text-xs font-semibold ${warnaPill.pill}`}>
+                          {gelombang}
+                        </span>
+                      </div>
+                      <div className="text-sm space-y-1 text-gray-600">
+                        <p>Ayah: {sorotTeks(data.namaAyah || '', searchQuery)}</p>
+                        <p>Ibu: {sorotTeks(data.namaIbu || '', searchQuery)}</p>
+                        <p className="break-all">Email: {sorotTeks(data.email || '', searchQuery)}</p>
+                      </div>
+                      {data.noWhatsapp ? (
+                        <a href={tautanWaPendaftar(data.noWhatsapp, data.namaLengkap || '', pesanWa)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-green-700 bg-green-50 hover:bg-green-100 px-3 py-2 rounded-lg text-sm font-semibold">
+                          <Smartphone className="w-4 h-4" /> {data.noWhatsapp}
+                        </a>
+                      ) : null}
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {[
+                          { label: 'Bukti Transfer', url: data.linkTransfer },
+                          { label: 'Foto Siswa', url: data.linkFoto },
+                          { label: 'Kartu Keluarga', url: data.linkKK },
+                          { label: 'Akta Kelahiran', url: data.linkAkta },
+                        ].map((d) => d.url ? (
+                          <a key={d.label} href={d.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 bg-blue-50 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors">
+                            {d.label} <ExternalLink className="w-3 h-3" />
+                          </a>
+                        ) : null)}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Pagination Controls */}
+            {filteredSubmissions.length > 0 && (
+              <div className="bg-white px-4 md:px-6 py-4 rounded-xl shadow-sm border border-gray-200 flex flex-col sm:flex-row gap-3 sm:items-center justify-between mt-3">
                   <span className="text-sm text-gray-500">
                     Menampilkan <span className="font-medium text-gray-900">{indexOfFirstItem + 1}</span> - <span className="font-medium text-gray-900">{Math.min(indexOfLastItem, filteredSubmissions.length)}</span> dari <span className="font-medium text-gray-900">{filteredSubmissions.length}</span> data
                   </span>
@@ -1232,7 +1296,6 @@ function App() {
                   </div>
                 </div>
               )}
-            </div>
           </>
         )}
 
