@@ -1238,12 +1238,6 @@ function App() {
               <Layers className="w-5 h-5 text-primary" />
               Pengaturan Gelombang
             </h3>
-            <p className="text-sm text-gray-500 mb-6">
-              Tiap gelombang punya nama dan periode. Pendaftar masuk gelombang yang periodenya berisi tanggal daftarnya;
-              di luar semua periode masuk "Di luar gelombang". Kosongkan tanggal mulai = berlaku dari awal,
-              kosongkan tanggal akhir = berlaku sampai ditutup. Perubahan langsung terlihat di statistik dan tabel,
-              tapi baru tersimpan setelah tekan Simpan.
-            </p>
 
             <div className="space-y-3">
               {daftarGelombang.map((g) => (
