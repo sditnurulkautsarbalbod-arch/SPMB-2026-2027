@@ -86,11 +86,27 @@ async function ensureTables(sql) {
     is_active BOOLEAN NOT NULL DEFAULT FALSE,
     type TEXT NOT NULL DEFAULT 'info',
     title TEXT NOT NULL DEFAULT '',
-    message TEXT NOT NULL DEFAULT '',
-    gelombang_cutoff TEXT NOT NULL DEFAULT '2026-02-07'
+    message TEXT NOT NULL DEFAULT ''
   )`;
-  // Tabel sudah ada di produksi sebelum kolom gelombang_cutoff ditambah.
-  await sql`ALTER TABLE pengaturan ADD COLUMN IF NOT EXISTS gelombang_cutoff TEXT NOT NULL DEFAULT '2026-02-07'`;
+  // Gelombang pendaftaran — satu baris per periode (nama + mulai/akhir).
+  // tanggal NULL = terbuka di sisi itu.
+  await sql`CREATE TABLE IF NOT EXISTS gelombang (
+    id SERIAL PRIMARY KEY,
+    nama TEXT NOT NULL,
+    tanggal_mulai DATE,
+    tanggal_akhir DATE
+  )`;
+  // Seed sekali saja dari cut-off lama (G1 s.d. 2026-02-07, G2 mulai
+  // 2026-02-08). Satu pernyataan atomik supaya dua cold start bersamaan
+  // tidak mendobel.
+  await sql`INSERT INTO gelombang (nama, tanggal_mulai, tanggal_akhir)
+    SELECT * FROM (VALUES
+      ('Gelombang 1', NULL::date, '2026-02-07'::date),
+      ('Gelombang 2', '2026-02-08'::date, NULL::date)
+    ) AS v(nama, mulai, akhir)
+    WHERE NOT EXISTS (SELECT 1 FROM gelombang)`;
+  // Kolom cut-off lama sudah tergantikan tabel gelombang.
+  await sql`ALTER TABLE pengaturan DROP COLUMN IF EXISTS gelombang_cutoff`;
 }
 
 // INSERT satu baris pendaftar. Nama kolom berasal dari FIELD_MAP

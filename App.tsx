@@ -3,9 +3,9 @@ import {
   User, MapPin, Users, Smartphone, Send, Save,
   Settings, Lock, LogOut, ExternalLink, ArrowLeft, RefreshCw,
   ChevronLeft, ChevronRight, UserCheck, Bell, Database, Eye, EyeOff,
-  Search, X
+  Search, X, Layers
 } from 'lucide-react';
-import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, getGelombang, GELOMBANG_CUTOFF_DATE } from './types';
+import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, getGelombang, Gelombang, DI_LUAR_GELOMBANG } from './types';
 import {
   FormSection,
   InputField,
@@ -25,7 +25,21 @@ const STORAGE_KEY = 'spmb_form_data';
 const DASHBOARD_CACHE_KEY = 'spmb_dashboard_cache'; // Key untuk cache dashboard
 const ADMIN_SESSION_KEY = 'spmb_admin_session'; // Key untuk sesi login admin
 const NOTIFICATION_KEY = 'spmb_notification_settings'; // Key untuk pengaturan notifikasi
-const GELOMBANG_CUTOFF_KEY = 'spmb_gelombang_cutoff'; // Key cache batas akhir Gelombang 1
+const GELOMBANG_KEY = 'spmb_gelombang'; // Key cache daftar gelombang
+
+// Warna pill/kartu gelombang berdasarkan urutan (palet kecil, berulang).
+const WARNA_GELOMBANG = [
+  { pill: 'bg-emerald-100 text-emerald-700', kartu: 'text-emerald-600', ikon: 'bg-emerald-50', badge: 'text-emerald-600' },
+  { pill: 'bg-orange-100 text-orange-700', kartu: 'text-orange-600', ikon: 'bg-orange-50', badge: 'text-orange-600' },
+  { pill: 'bg-sky-100 text-sky-700', kartu: 'text-sky-600', ikon: 'bg-sky-50', badge: 'text-sky-600' },
+  { pill: 'bg-violet-100 text-violet-700', kartu: 'text-violet-600', ikon: 'bg-violet-50', badge: 'text-violet-600' },
+  { pill: 'bg-rose-100 text-rose-700', kartu: 'text-rose-600', ikon: 'bg-rose-50', badge: 'text-rose-600' },
+];
+const ABU_GELOMBANG = { pill: 'bg-gray-100 text-gray-600', kartu: 'text-gray-600', ikon: 'bg-gray-50', badge: 'text-gray-600' };
+const warnaGelombang = (nama: string, daftar: Gelombang[]) => {
+  const i = daftar.findIndex(g => g.nama === nama);
+  return i < 0 ? ABU_GELOMBANG : WARNA_GELOMBANG[i % WARNA_GELOMBANG.length];
+};
 
 // Sorot semua kemunculan kata kunci di satu sel teks (pencarian dashboard).
 const sorotTeks = (teks: string, kata: string): React.ReactNode => {
@@ -44,7 +58,7 @@ const ITEMS_PER_PAGE = 10; // Jumlah data per halaman
 
 // --- Views Enum ---
 type ViewState = 'form' | 'login' | 'dashboard';
-type AdminTab = 'data' | 'notification'; // Tab di dashboard
+type AdminTab = 'data' | 'notification' | 'gelombang'; // Tab di dashboard
 
 function App() {
   // --- View State ---
@@ -77,8 +91,10 @@ function App() {
   const [currentPage, setCurrentPage] = useState(1); // State untuk pagination
   const [adminTab, setAdminTab] = useState<AdminTab>('data'); // Tab aktif di dashboard
   const [searchQuery, setSearchQuery] = useState(''); // Kata kunci pencarian pendaftar
-  const [gelombangFilter, setGelombangFilter] = useState<'semua' | 'Gelombang 1' | 'Gelombang 2'>('semua');
-  const [gelombangCutoff, setGelombangCutoff] = useState(GELOMBANG_CUTOFF_DATE); // Batas akhir Gelombang 1
+  const [gelombangFilter, setGelombangFilter] = useState<string>('semua');
+  const [daftarGelombang, setDaftarGelombang] = useState<Gelombang[]>([]);
+  const [isSavingGelombang, setIsSavingGelombang] = useState(false);
+  const [hapusGelombang, setHapusGelombang] = useState<Gelombang | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // --- Notification State ---
@@ -152,9 +168,10 @@ function App() {
     }
   }, [currentView]);
 
-  // 5. Load Notification Settings from Server
+  // 5. Load Notification Settings + Gelombang dari Server
   useEffect(() => {
     fetchNotificationSettings();
+    fetchGelombang();
   }, []);
 
   // 6. Show Notification Modal on Form View
@@ -252,10 +269,6 @@ function App() {
         setNotificationSettings(data.notification);
         // Also cache to localStorage
         localStorage.setItem(NOTIFICATION_KEY, JSON.stringify(data.notification));
-        if (typeof data.gelombangCutoff === 'string' && data.gelombangCutoff) {
-          setGelombangCutoff(data.gelombangCutoff);
-          localStorage.setItem(GELOMBANG_CUTOFF_KEY, data.gelombangCutoff);
-        }
       }
     } catch (error) {
       console.error("Error fetching notification settings:", error);
@@ -269,8 +282,30 @@ function App() {
           console.error("Gagal load notification settings from cache", e);
         }
       }
-      const savedCutoff = localStorage.getItem(GELOMBANG_CUTOFF_KEY);
-      if (savedCutoff) setGelombangCutoff(savedCutoff);
+    }
+  };
+
+  // Fetch daftar gelombang dari Neon (/api/gelombang).
+  const fetchGelombang = async () => {
+    try {
+      const response = await fetch('/api/gelombang');
+      const data = JSON.parse(await response.text());
+      if (data.result === 'success' && Array.isArray(data.gelombang)) {
+        setDaftarGelombang(data.gelombang);
+        localStorage.setItem(GELOMBANG_KEY, JSON.stringify(data.gelombang));
+      }
+    } catch (error) {
+      console.error("Error fetching gelombang:", error);
+      // Fallback ke cache; bila tidak ada, klasifikasi pakai fallback cut-off lama.
+      const cache = localStorage.getItem(GELOMBANG_KEY);
+      if (cache) {
+        try {
+          const parsed = JSON.parse(cache);
+          if (Array.isArray(parsed)) setDaftarGelombang(parsed);
+        } catch (e) {
+          console.error("Gagal load gelombang dari cache", e);
+        }
+      }
     }
   };
 
@@ -544,13 +579,11 @@ function App() {
   const saveNotificationSettings = async () => {
     // Always save to localStorage as cache
     localStorage.setItem(NOTIFICATION_KEY, JSON.stringify(notificationSettings));
-    localStorage.setItem(GELOMBANG_CUTOFF_KEY, gelombangCutoff);
 
     setIsSavingNotification(true);
     try {
       const payload = {
-        notification: notificationSettings,
-        gelombangCutoff
+        notification: notificationSettings
       };
 
       console.log("Saving notification to server:", payload);
@@ -586,6 +619,53 @@ function App() {
       alert(`Gagal menyimpan ke server: ${error.message}. Pengaturan disimpan lokal.`);
     } finally {
       setIsSavingNotification(false);
+    }
+  };
+
+  // --- Gelombang Handlers ---
+  const ubahGelombang = (id: number, field: 'nama' | 'tanggalMulai' | 'tanggalAkhir', value: string) => {
+    setDaftarGelombang(prev => prev.map(g => g.id === id
+      ? { ...g, [field]: field === 'nama' ? value : (value || null) }
+      : g));
+  };
+
+  const tambahGelombang = () => {
+    let maks = 0;
+    for (const g of daftarGelombang) {
+      const m = g.nama.match(/^Gelombang (\d+)$/);
+      if (m) maks = Math.max(maks, Number(m[1]));
+    }
+    // id negatif sementara (unik lokal); server mengabaikan id saat simpan.
+    setDaftarGelombang(prev => [...prev, { id: -Date.now(), nama: `Gelombang ${maks + 1}`, tanggalMulai: null, tanggalAkhir: null }]);
+  };
+
+  const saveGelombang = async () => {
+    localStorage.setItem(GELOMBANG_KEY, JSON.stringify(daftarGelombang));
+    setIsSavingGelombang(true);
+    try {
+      const response = await fetch('/api/gelombang', {
+        method: 'POST',
+        body: JSON.stringify({ gelombang: daftarGelombang }),
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const responseText = await response.text();
+      let data;
+      try {
+        data = JSON.parse(responseText);
+      } catch (e) {
+        throw new Error("Respon server tidak valid.");
+      }
+      if (!response.ok || data.result === 'error') {
+        throw new Error(data.error || "Terjadi kesalahan pada server.");
+      }
+      setDaftarGelombang(data.gelombang);
+      localStorage.setItem(GELOMBANG_KEY, JSON.stringify(data.gelombang));
+      alert('Pengaturan gelombang berhasil disimpan!');
+    } catch (error: any) {
+      console.error("Error saving gelombang:", error);
+      alert(`Gagal menyimpan: ${error.message}. Perubahan disimpan lokal.`);
+    } finally {
+      setIsSavingGelombang(false);
     }
   };
 
@@ -670,13 +750,14 @@ function App() {
     // Logic Stats
     const totalLaki = submissions.filter(s => s.jenisKelamin === 'Laki-laki').length;
     const totalPerempuan = submissions.filter(s => s.jenisKelamin === 'Perempuan').length;
-    const totalGelombang1 = submissions.filter(s => getGelombang(s.tanggalPendaftaran, gelombangCutoff) === 'Gelombang 1').length;
-    const totalGelombang2 = submissions.filter(s => getGelombang(s.tanggalPendaftaran, gelombangCutoff) === 'Gelombang 2').length;
+    const hitungGelombang = (nama: string) =>
+      submissions.filter(s => getGelombang(s.tanggalPendaftaran, daftarGelombang) === nama).length;
+    const totalDiLuar = hitungGelombang(DI_LUAR_GELOMBANG);
 
     // Logic Pencarian + Filter Gelombang (client-side, atas data yang sudah dimuat)
     const kataKunci = searchQuery.trim().toLowerCase();
     const filteredSubmissions = submissions.filter(s => {
-      if (gelombangFilter !== 'semua' && getGelombang(s.tanggalPendaftaran, gelombangCutoff) !== gelombangFilter) return false;
+      if (gelombangFilter !== 'semua' && getGelombang(s.tanggalPendaftaran, daftarGelombang) !== gelombangFilter) return false;
       if (!kataKunci) return true;
       return [s.namaLengkap, s.namaAyah, s.namaIbu, s.namaWali, s.asalSekolah, s.noWhatsapp, s.email]
         .some(f => (f || '').toLowerCase().includes(kataKunci));
@@ -734,6 +815,17 @@ function App() {
               <span className={`w-2 h-2 rounded-full ${notificationSettings.type === 'blocking' ? 'bg-red-500' : 'bg-blue-500'}`}></span>
             )}
           </button>
+          <button
+            onClick={() => setAdminTab('gelombang')}
+            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors border-b-2 -mb-px ${
+              adminTab === 'gelombang'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <Layers className="w-4 h-4" />
+            Gelombang
+          </button>
         </div>
 
         {/* Tab Content: Data Pendaftar */}
@@ -772,7 +864,7 @@ function App() {
                 </button>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {(['semua', 'Gelombang 1', 'Gelombang 2'] as const).map((f) => (
+                {['semua', ...daftarGelombang.map(g => g.nama), DI_LUAR_GELOMBANG].map((f) => (
                   <button
                     key={f}
                     onClick={() => { setGelombangFilter(f); setCurrentPage(1); }}
@@ -827,27 +919,34 @@ function App() {
                 </div>
               </div>
 
-              {/* Card Gelombang 1 */}
-              <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-500">Gelombang 1</p>
-                  <p className="text-3xl font-bold text-emerald-600 mt-1">{totalGelombang1}</p>
-                </div>
-                <div className="p-3 bg-emerald-50 rounded-full">
-                  <span className="text-emerald-600 font-bold text-sm">G1</span>
-                </div>
-              </div>
+              {/* Kartu per Gelombang */}
+              {daftarGelombang.map((g, i) => {
+                const w = warnaGelombang(g.nama, daftarGelombang);
+                return (
+                  <div key={g.id} className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-gray-500">{g.nama}</p>
+                      <p className={`text-3xl font-bold ${w.kartu} mt-1`}>{hitungGelombang(g.nama)}</p>
+                    </div>
+                    <div className={`p-3 ${w.ikon} rounded-full`}>
+                      <span className={`${w.badge} font-bold text-sm`}>G{i + 1}</span>
+                    </div>
+                  </div>
+                );
+              })}
 
-              {/* Card Gelombang 2 */}
-              <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-500">Gelombang 2</p>
-                  <p className="text-3xl font-bold text-orange-600 mt-1">{totalGelombang2}</p>
+              {/* Kartu Di luar gelombang (hanya bila ada) */}
+              {totalDiLuar > 0 && (
+                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-gray-500">Di luar gelombang</p>
+                    <p className="text-3xl font-bold text-gray-600 mt-1">{totalDiLuar}</p>
+                  </div>
+                  <div className="p-3 bg-gray-50 rounded-full">
+                    <span className="text-gray-600 font-bold text-sm">–</span>
+                  </div>
                 </div>
-                <div className="p-3 bg-orange-50 rounded-full">
-                  <span className="text-orange-600 font-bold text-sm">G2</span>
-                </div>
-              </div>
+              )}
             </div>
 
             {/* Table Section */}
@@ -902,19 +1001,14 @@ function App() {
                       </tr>
                     ) : (
                       currentItems.map((data, index) => {
-                        const gelombang = getGelombang(data.tanggalPendaftaran, gelombangCutoff);
+                        const gelombang = getGelombang(data.tanggalPendaftaran, daftarGelombang);
+                        const warnaPill = warnaGelombang(gelombang, daftarGelombang);
                         return (
                           <tr key={data.id} className="hover:bg-gray-50 transition-colors">
                             <td className="px-6 py-4 whitespace-nowrap text-gray-500">{indexOfFirstItem + index + 1}</td>
                             <td className="px-6 py-4 whitespace-nowrap text-gray-600">{data.tanggalPendaftaran ? data.tanggalPendaftaran.split('T')[0] : '-'}</td>
                             <td className="px-6 py-4 whitespace-nowrap">
-                              <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
-                                gelombang === 'Gelombang 1'
-                                  ? 'bg-emerald-100 text-emerald-700'
-                                  : gelombang === 'Gelombang 2'
-                                  ? 'bg-orange-100 text-orange-700'
-                                  : 'bg-gray-100 text-gray-600'
-                              }`}>
+                              <span className={`px-2 py-1 rounded-full text-xs font-semibold ${warnaPill.pill}`}>
                                 {gelombang}
                               </span>
                             </td>
@@ -1096,18 +1190,6 @@ function App() {
                   />
                 </div>
 
-                {/* Batas Akhir Gelombang 1 */}
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">Batas akhir Gelombang 1</label>
-                  <input
-                    type="date"
-                    value={gelombangCutoff}
-                    onChange={(e) => setGelombangCutoff(e.target.value)}
-                    className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all"
-                  />
-                  <p className="text-xs text-gray-500 mt-1">Pendaftar sampai tanggal ini masuk Gelombang 1, sesudahnya Gelombang 2.</p>
-                </div>
-
                 {/* Save Button */}
                 <button
                   onClick={saveNotificationSettings}
@@ -1144,6 +1226,114 @@ function App() {
                   <li><strong>Blocking:</strong> Notifikasi tidak dapat ditutup dan user tidak bisa mengisi form. Gunakan fitur ini untuk menutup pendaftaran sementara.</li>
                   <li>Pengaturan disimpan di browser admin. Untuk melihat perubahan di sisi user, pastikan user me-refresh halaman.</li>
                 </ul>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Tab Content: Gelombang */}
+        {adminTab === 'gelombang' && (
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h3 className="text-lg font-bold text-gray-800 mb-2 flex items-center gap-2">
+              <Layers className="w-5 h-5 text-primary" />
+              Pengaturan Gelombang
+            </h3>
+            <p className="text-sm text-gray-500 mb-6">
+              Tiap gelombang punya nama dan periode. Pendaftar masuk gelombang yang periodenya berisi tanggal daftarnya;
+              di luar semua periode masuk "Di luar gelombang". Kosongkan tanggal mulai = berlaku dari awal,
+              kosongkan tanggal akhir = berlaku sampai ditutup. Perubahan langsung terlihat di statistik dan tabel,
+              tapi baru tersimpan setelah tekan Simpan.
+            </p>
+
+            <div className="space-y-3">
+              {daftarGelombang.map((g) => (
+                <div key={g.id} className="flex flex-col md:flex-row gap-3 md:items-center p-4 bg-gray-50 rounded-lg">
+                  <input
+                    type="text"
+                    value={g.nama}
+                    onChange={(e) => ubahGelombang(g.id, 'nama', e.target.value)}
+                    placeholder="Nama gelombang"
+                    className="flex-1 px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none text-sm font-medium"
+                  />
+                  <div className="flex gap-2 items-center">
+                    <input
+                      type="date"
+                      value={g.tanggalMulai || ''}
+                      onChange={(e) => ubahGelombang(g.id, 'tanggalMulai', e.target.value)}
+                      className="px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none text-sm"
+                    />
+                    <span className="text-gray-400 text-sm">s.d.</span>
+                    <input
+                      type="date"
+                      value={g.tanggalAkhir || ''}
+                      onChange={(e) => ubahGelombang(g.id, 'tanggalAkhir', e.target.value)}
+                      className="px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none text-sm"
+                    />
+                  </div>
+                  <span className="text-xs text-gray-500 whitespace-nowrap">{hitungGelombang(g.nama)} pendaftar</span>
+                  <button
+                    onClick={() => setHapusGelombang(g)}
+                    className="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-full transition-colors self-start md:self-auto"
+                    title={`Hapus ${g.nama}`}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <button
+              onClick={tambahGelombang}
+              className="mt-4 w-full py-3 border-2 border-dashed border-gray-300 rounded-lg text-sm font-medium text-gray-600 hover:border-primary hover:text-primary transition-colors"
+            >
+              + Tambah Gelombang
+            </button>
+
+            <button
+              onClick={saveGelombang}
+              disabled={isSavingGelombang}
+              className="mt-4 w-full bg-primary hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-lg shadow-blue-500/30 transition-all flex items-center justify-center gap-2 disabled:opacity-70"
+            >
+              {isSavingGelombang ? (
+                <>
+                  <RefreshCw className="w-5 h-5 animate-spin" />
+                  Menyimpan...
+                </>
+              ) : (
+                <>
+                  <Save className="w-5 h-5" />
+                  Simpan Pengaturan Gelombang
+                </>
+              )}
+            </button>
+          </div>
+        )}
+
+        {/* Modal konfirmasi hapus gelombang */}
+        {hapusGelombang && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+            <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 animate-fade-in-up">
+              <h3 className="text-xl font-bold text-center text-gray-900 mb-2">Hapus {hapusGelombang.nama}?</h3>
+              <p className="text-center text-gray-500 mb-6">
+                Gelombang ini akan dihapus. Pendaftar di dalamnya akan dihitung ulang ke gelombang lain
+                atau "Di luar gelombang" setelah disimpan.
+              </p>
+              <div className="flex gap-3 justify-center">
+                <button
+                  onClick={() => setHapusGelombang(null)}
+                  className="px-5 py-2.5 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors"
+                >
+                  Batal
+                </button>
+                <button
+                  onClick={() => {
+                    setDaftarGelombang(prev => prev.filter(g => g.id !== hapusGelombang.id));
+                    setHapusGelombang(null);
+                  }}
+                  className="px-5 py-2.5 text-white bg-red-600 hover:bg-red-700 rounded-lg font-medium shadow-lg transition-all"
+                >
+                  Ya, Hapus
+                </button>
               </div>
             </div>
           </div>

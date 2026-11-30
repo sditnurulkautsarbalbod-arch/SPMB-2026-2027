@@ -135,28 +135,46 @@ export const INITIAL_NOTIFICATION: NotificationSettings = {
   message: ''
 };
 
-// Gelombang (Wave) helper
+// Gelombang (Wave): satu periode pendaftaran (nama + tanggal mulai/akhir).
+// tanggalMulai/tanggalAkhir null = terbuka (tanpa batas di sisi itu).
+export interface Gelombang {
+  id: number;
+  nama: string;
+  tanggalMulai: string | null;
+  tanggalAkhir: string | null;
+}
+
+export const DI_LUAR_GELOMBANG = 'Di luar gelombang';
+
+// Cut-off lama — dipakai hanya sebagai fallback bila daftar gelombang
+// belum termuat (mis. API gagal), supaya dashboard tidak pernah rusak.
 export const GELOMBANG_CUTOFF_DATE = '2026-02-07'; // Gelombang 1 deadline
 
-export const getGelombang = (tanggalPendaftaran: string, cutoff: string = GELOMBANG_CUTOFF_DATE): string => {
-  if (!tanggalPendaftaran) return '-';
-
-  // Parse the date - handle both formats: YYYY-MM-DD and DD-MM-YYYY
-  let dateStr = tanggalPendaftaran.split('T')[0]; // Remove time if present
-
-  // Check if format is DD-MM-YYYY and convert to YYYY-MM-DD for comparison
-  if (dateStr.match(/^\d{2}-\d{2}-\d{4}$/)) {
-    const [day, month, year] = dateStr.split('-');
-    dateStr = `${year}-${month}-${day}`;
+// Normalisasi tanggal daftar ke YYYY-MM-DD (terima YYYY-MM-DD,
+// DD-MM-YYYY, dan ISO dengan jam). '' bila tanggal tidak asli.
+const normalisasiTanggal = (t: string): string => {
+  let s = t.split('T')[0];
+  if (/^\d{2}-\d{2}-\d{4}$/.test(s)) {
+    const [d, m, y] = s.split('-');
+    s = `${y}-${m}-${d}`;
   }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return '';
+  const [y, m, d] = s.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d ? s : '';
+};
 
-  // Compare dates
-  const registrationDate = new Date(dateStr);
-  const cutoffDate = new Date(cutoff);
-  // Cutoff tidak valid -> pakai konstanta, jangan jatuhkan semua ke Gelombang 2.
-  const batas = isNaN(cutoffDate.getTime()) ? new Date(GELOMBANG_CUTOFF_DATE) : cutoffDate;
-
-  if (isNaN(registrationDate.getTime())) return '-';
-
-  return registrationDate <= batas ? 'Gelombang 1' : 'Gelombang 2';
+export const getGelombang = (tanggalPendaftaran: string, waves: Gelombang[] = []): string => {
+  if (!tanggalPendaftaran) return '-';
+  const tgl = normalisasiTanggal(tanggalPendaftaran);
+  if (!tgl) return '-';
+  if (waves.length > 0) {
+    for (const w of waves) {
+      const mulaiOk = !w.tanggalMulai || tgl >= w.tanggalMulai;
+      const akhirOk = !w.tanggalAkhir || tgl <= w.tanggalAkhir;
+      if (mulaiOk && akhirOk) return w.nama;
+    }
+    return DI_LUAR_GELOMBANG;
+  }
+  return tgl <= GELOMBANG_CUTOFF_DATE ? 'Gelombang 1' : 'Gelombang 2';
 };
