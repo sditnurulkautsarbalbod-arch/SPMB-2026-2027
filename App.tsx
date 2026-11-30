@@ -2093,7 +2093,7 @@ function App() {
               required 
               onChange={handleFileChange} 
               accept="image/*,.pdf,application/pdf"
-              helperText="File Gambar (PDF/JPG/PNG), latar belakang merah/biru. Maks. 10 MB; gambar otomatis diperkecil maks. 1 MB saat dikirim"
+              helperText="File Gambar (PDF/JPG/PNG), latar belakang merah/biru."
               error={errors.fileFoto}
             />
             <FileInputField 
@@ -2102,7 +2102,7 @@ function App() {
               required 
               onChange={handleFileChange}
               accept="image/*,.pdf,application/pdf"
-              helperText="File Gambar (PDF/JPG/PNG). Maks. 10 MB; gambar otomatis diperkecil maks. 1 MB saat dikirim"
+              helperText="File Gambar (PDF/JPG/PNG)."
               error={errors.fileKK}
             />
             <FileInputField 
@@ -2111,7 +2111,7 @@ function App() {
               required 
               onChange={handleFileChange}
               accept="image/*,.pdf,application/pdf"
-              helperText="File Gambar (PDF/JPG/PNG). Maks. 10 MB; gambar otomatis diperkecil maks. 1 MB saat dikirim"
+              helperText="File Gambar (PDF/JPG/PNG)."
               error={errors.fileAkta}
             />
             <FileInputField 
@@ -2120,7 +2120,7 @@ function App() {
               required 
               onChange={handleFileChange} 
               accept="image/*,.pdf,application/pdf"
-              helperText="File Gambar (PDF/JPG/PNG). Pastikan nominal Rp 200.000,-. Maks. 10 MB; gambar otomatis diperkecil maks. 1 MB saat dikirim"
+              helperText="File Gambar (PDF/JPG/PNG). Pastikan nominal Rp 200.000,-."
               error={errors.fileTransfer}
             />
           </FormSection>
