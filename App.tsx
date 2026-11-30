@@ -2120,7 +2120,7 @@ function App() {
               required 
               onChange={handleFileChange} 
               accept="image/*,.pdf,application/pdf"
-              helperText="File Gambar (PDF/JPG/PNG). Pastikan teks di file terbaca dengan jelas dengan nominal Rp 200.000,-."
+              helperText="File Gambar (PDF/JPG/PNG). Pastikan teks di file terbaca dengan jelas."
               error={errors.fileTransfer}
             />
           </FormSection>
