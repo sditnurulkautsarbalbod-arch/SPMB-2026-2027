@@ -1477,7 +1477,7 @@ function App() {
 
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">Pratinjau (nama contoh: Ahmad)</label>
-                <div className="p-4 bg-green-50 border border-green-200 rounded-lg text-sm text-gray-800 whitespace-pre-wrap">
+                <div className="p-4 bg-green-50 border border-green-200 rounded-lg text-sm text-gray-800 whitespace-pre-wrap break-words">
                   {terapkanTemplateWa(pesanWa.pesan, 'Ahmad', pesanWa.linkGrup)}
                 </div>
               </div>
