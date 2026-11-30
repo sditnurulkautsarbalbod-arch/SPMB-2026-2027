@@ -1130,7 +1130,7 @@ function App() {
                   className="flex items-center justify-center gap-2 text-gray-700 bg-white hover:bg-gray-50 px-4 py-2 rounded-lg border border-gray-300 transition-colors shadow-sm disabled:opacity-50"
                   title="Pindai NIK yang terdaftar lebih dari satu kali"
                 >
-                  {memeriksaDuplikat ? <Loader2 className="w-4 h-4 animate-spin" /> : <Copy className="w-4 h-4" />}
+                  {memeriksaDuplikat ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Copy className="w-4 h-4" />}
                   {memeriksaDuplikat ? 'Memeriksa...' : 'Cek Duplikat'}
                   {kelompokDuplikat.length + kelompokKemungkinan.length > 0 && (
                     <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">{kelompokDuplikat.length + kelompokKemungkinan.length}</span>
