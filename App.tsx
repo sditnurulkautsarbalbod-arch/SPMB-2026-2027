@@ -52,7 +52,7 @@ const sorotTeks = (teks: string, kata: string): React.ReactNode => {
 
 // Tautan undangan grup WA SPMB — ISI dengan tautan undangan grup
 // (https://chat.whatsapp.com/...). Dipakai di teks sapaan pendaftar.
-const LINK_GRUP_SPMB = '';
+const LINK_GRUP_SPMB = 'https://chat.whatsapp.com/DyGlzWcWAuy5duzQpzoEJn';
 
 // Nomor WA ke format internasional untuk wa.me (08... -> 62...).
 const nomorWaInternasional = (no: string): string => {
