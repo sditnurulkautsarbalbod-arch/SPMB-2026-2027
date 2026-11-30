@@ -55,15 +55,6 @@ export default async (req, res) => {
     }
     await ensureTablesOnce(sql);
 
-    // Kunci mengikuti jadwal gelombang (WITA): di luar semua periode,
-    // tolak sebelum gambar diunggah. Daftar kosong = terbuka.
-    const rowsGelombang = await sql`SELECT nama, tanggal_mulai, tanggal_akhir FROM gelombang ORDER BY tanggal_mulai ASC NULLS FIRST, nama ASC`;
-    const jadwal = statusJadwalGelombang(
-      rowsGelombang.map((r) => ({ nama: r.nama, tanggalMulai: keTanggal(r.tanggal_mulai), tanggalAkhir: keTanggal(r.tanggal_akhir) })),
-      tanggalHariIniWita()
-    );
-    if (!jadwal.terbuka) return res.status(400).json({ error: jadwal.pesan });
-
     const body = req.body || {};
     const id = String(body.id || '').trim();
     const nama = String(body.namaLengkap || '').trim();
@@ -74,6 +65,28 @@ export default async (req, res) => {
     if (body.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(body.email))) {
       return res.status(400).json({ error: 'Format email tidak valid.' });
     }
+
+    // Penjaga duplikat NIK — SEBELUM kunci gelombang, supaya orang tua
+    // yang sudah mendaftar mendapat pesan yang berguna (bukan pesan
+    // "pendaftaran ditutup") dan supaya penjaga ini bisa diuji saat form
+    // terkunci. NIK kosong dilewati (validasi wajib-isi ada di form).
+    const nik = String(body.nik || '').trim();
+    if (nik) {
+      const duplikat = await sql`SELECT id, nama_lengkap FROM pendaftar WHERE nik = ${nik} LIMIT 1`;
+      if (duplikat.length) {
+        return res.status(400).json({ error: 'NIK sudah terdaftar. Jika ingin edit bagian tertentu atau ingin hapus untuk mengisi ulang formulir, hubungi admin.' });
+      }
+    }
+
+    // Kunci mengikuti jadwal gelombang (WITA): di luar semua periode,
+    // tolak sebelum gambar diunggah. Daftar kosong = terbuka.
+    const rowsGelombang = await sql`SELECT nama, tanggal_mulai, tanggal_akhir FROM gelombang ORDER BY tanggal_mulai ASC NULLS FIRST, nama ASC`;
+    const jadwal = statusJadwalGelombang(
+      rowsGelombang.map((r) => ({ nama: r.nama, tanggalMulai: keTanggal(r.tanggal_mulai), tanggalAkhir: keTanggal(r.tanggal_akhir) })),
+      tanggalHariIniWita()
+    );
+    if (!jadwal.terbuka) return res.status(400).json({ error: jadwal.pesan });
+
     const files = body.files || {};
     for (const f of FILE_FIELDS) {
       if (!files[f]) return res.status(400).json({ error: 'File ' + f + ' wajib diunggah.' });
