@@ -107,6 +107,10 @@ async function ensureTables(sql) {
     WHERE NOT EXISTS (SELECT 1 FROM gelombang)`;
   // Kolom cut-off lama sudah tergantikan tabel gelombang.
   await sql`ALTER TABLE pengaturan DROP COLUMN IF EXISTS gelombang_cutoff`;
+  // Pesan WA pendaftar — template ({nama}, {linkGrup}) + tautan grup,
+  // diatur dari tab "Pesan WA" di dashboard (endpoint /api/pesan-wa).
+  await sql`ALTER TABLE pengaturan ADD COLUMN IF NOT EXISTS wa_pesan TEXT NOT NULL DEFAULT ''`;
+  await sql`ALTER TABLE pengaturan ADD COLUMN IF NOT EXISTS wa_link_grup TEXT NOT NULL DEFAULT ''`;
 }
 
 // INSERT satu baris pendaftar. Nama kolom berasal dari FIELD_MAP
