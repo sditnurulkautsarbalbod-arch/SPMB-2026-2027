@@ -2102,7 +2102,7 @@ function App() {
               required 
               onChange={handleFileChange}
               accept="image/*,.pdf,application/pdf"
-              helperText="Pastikan teks di file terbaca dengan jelas."
+              helperText="File Gambar (PDF/JPG/PNG). Pastikan teks di file terbaca dengan jelas."
               error={errors.fileKK}
             />
             <FileInputField 
@@ -2111,7 +2111,7 @@ function App() {
               required 
               onChange={handleFileChange}
               accept="image/*,.pdf,application/pdf"
-              helperText="Pastikan teks di file terbaca dengan jelas."
+              helperText="File Gambar (PDF/JPG/PNG). Pastikan teks di file terbaca dengan jelas."
               error={errors.fileAkta}
             />
             <FileInputField 
@@ -2120,7 +2120,7 @@ function App() {
               required 
               onChange={handleFileChange} 
               accept="image/*,.pdf,application/pdf"
-              helperText="Pastikan teks di file terbaca dengan jelas."
+              helperText="File Gambar (PDF/JPG/PNG). Pastikan teks di file terbaca dengan jelas. Pastikan nominal Rp 200.000,-."
               error={errors.fileTransfer}
             />
           </FormSection>
