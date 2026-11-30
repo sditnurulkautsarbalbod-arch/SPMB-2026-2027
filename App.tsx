@@ -2,9 +2,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   User, MapPin, Users, Smartphone, Send, Save,
   Settings, Lock, LogOut, ExternalLink, ArrowLeft, RefreshCw,
-  ChevronLeft, ChevronRight, UserCheck, Bell, Database, Eye, EyeOff
+  ChevronLeft, ChevronRight, UserCheck, Bell, Database, Eye, EyeOff,
+  Search, X
 } from 'lucide-react';
-import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, getGelombang } from './types';
+import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, getGelombang, GELOMBANG_CUTOFF_DATE } from './types';
 import {
   FormSection,
   InputField,
@@ -24,6 +25,16 @@ const STORAGE_KEY = 'spmb_form_data';
 const DASHBOARD_CACHE_KEY = 'spmb_dashboard_cache'; // Key untuk cache dashboard
 const ADMIN_SESSION_KEY = 'spmb_admin_session'; // Key untuk sesi login admin
 const NOTIFICATION_KEY = 'spmb_notification_settings'; // Key untuk pengaturan notifikasi
+const GELOMBANG_CUTOFF_KEY = 'spmb_gelombang_cutoff'; // Key cache batas akhir Gelombang 1
+
+// Sorot semua kemunculan kata kunci di satu sel teks (pencarian dashboard).
+const sorotTeks = (teks: string, kata: string): React.ReactNode => {
+  if (!kata.trim() || !teks) return teks || '-';
+  const aman = kata.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const bagian = teks.split(new RegExp(`(${aman})`, 'gi'));
+  return (<>{bagian.map((p, i) => p.toLowerCase() === kata.toLowerCase()
+    ? <mark key={i} className="bg-yellow-200 rounded px-0.5">{p}</mark> : p)}</>);
+};
 
 // CHANGE: Mengambil password dari Environment Variable (Vercel)
 // Jika di Vercel tidak diset, defaultnya adalah 'admin'
@@ -65,6 +76,10 @@ function App() {
   const [isLoadingDashboard, setIsLoadingDashboard] = useState(false);
   const [currentPage, setCurrentPage] = useState(1); // State untuk pagination
   const [adminTab, setAdminTab] = useState<AdminTab>('data'); // Tab aktif di dashboard
+  const [searchQuery, setSearchQuery] = useState(''); // Kata kunci pencarian pendaftar
+  const [gelombangFilter, setGelombangFilter] = useState<'semua' | 'Gelombang 1' | 'Gelombang 2'>('semua');
+  const [gelombangCutoff, setGelombangCutoff] = useState(GELOMBANG_CUTOFF_DATE); // Batas akhir Gelombang 1
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   // --- Notification State ---
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(INITIAL_NOTIFICATION);
@@ -80,6 +95,20 @@ function App() {
       setCurrentView('dashboard');
     }
   }, []);
+
+  // Shortcut "/" fokus ke kolom pencarian (hanya di tab Data Pendaftar).
+  useEffect(() => {
+    if (currentView !== 'dashboard' || adminTab !== 'data') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '/') return;
+      const t = e.target as HTMLElement;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+      e.preventDefault();
+      searchInputRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [currentView, adminTab]);
 
   // 2. Load Form Draft
   useEffect(() => {
@@ -223,6 +252,10 @@ function App() {
         setNotificationSettings(data.notification);
         // Also cache to localStorage
         localStorage.setItem(NOTIFICATION_KEY, JSON.stringify(data.notification));
+        if (typeof data.gelombangCutoff === 'string' && data.gelombangCutoff) {
+          setGelombangCutoff(data.gelombangCutoff);
+          localStorage.setItem(GELOMBANG_CUTOFF_KEY, data.gelombangCutoff);
+        }
       }
     } catch (error) {
       console.error("Error fetching notification settings:", error);
@@ -236,6 +269,8 @@ function App() {
           console.error("Gagal load notification settings from cache", e);
         }
       }
+      const savedCutoff = localStorage.getItem(GELOMBANG_CUTOFF_KEY);
+      if (savedCutoff) setGelombangCutoff(savedCutoff);
     }
   };
 
@@ -509,11 +544,13 @@ function App() {
   const saveNotificationSettings = async () => {
     // Always save to localStorage as cache
     localStorage.setItem(NOTIFICATION_KEY, JSON.stringify(notificationSettings));
+    localStorage.setItem(GELOMBANG_CUTOFF_KEY, gelombangCutoff);
 
     setIsSavingNotification(true);
     try {
       const payload = {
-        notification: notificationSettings
+        notification: notificationSettings,
+        gelombangCutoff
       };
 
       console.log("Saving notification to server:", payload);
@@ -543,7 +580,7 @@ function App() {
         throw new Error(data.error || data.message || "Terjadi kesalahan pada server.");
       }
 
-      alert('Pengaturan notifikasi berhasil disimpan ke server!');
+      alert('Pengaturan berhasil disimpan ke server!');
     } catch (error: any) {
       console.error("Error saving notification:", error);
       alert(`Gagal menyimpan ke server: ${error.message}. Pengaturan disimpan lokal.`);
@@ -633,14 +670,24 @@ function App() {
     // Logic Stats
     const totalLaki = submissions.filter(s => s.jenisKelamin === 'Laki-laki').length;
     const totalPerempuan = submissions.filter(s => s.jenisKelamin === 'Perempuan').length;
-    const totalGelombang1 = submissions.filter(s => getGelombang(s.tanggalPendaftaran) === 'Gelombang 1').length;
-    const totalGelombang2 = submissions.filter(s => getGelombang(s.tanggalPendaftaran) === 'Gelombang 2').length;
+    const totalGelombang1 = submissions.filter(s => getGelombang(s.tanggalPendaftaran, gelombangCutoff) === 'Gelombang 1').length;
+    const totalGelombang2 = submissions.filter(s => getGelombang(s.tanggalPendaftaran, gelombangCutoff) === 'Gelombang 2').length;
 
-    // Logic Pagination
+    // Logic Pencarian + Filter Gelombang (client-side, atas data yang sudah dimuat)
+    const kataKunci = searchQuery.trim().toLowerCase();
+    const filteredSubmissions = submissions.filter(s => {
+      if (gelombangFilter !== 'semua' && getGelombang(s.tanggalPendaftaran, gelombangCutoff) !== gelombangFilter) return false;
+      if (!kataKunci) return true;
+      return [s.namaLengkap, s.namaAyah, s.namaIbu, s.namaWali, s.asalSekolah, s.noWhatsapp, s.email]
+        .some(f => (f || '').toLowerCase().includes(kataKunci));
+    });
+    const resetPencarian = () => { setSearchQuery(''); setGelombangFilter('semua'); setCurrentPage(1); };
+
+    // Logic Pagination (mengikuti hasil filter)
     const indexOfLastItem = currentPage * ITEMS_PER_PAGE;
     const indexOfFirstItem = indexOfLastItem - ITEMS_PER_PAGE;
-    const currentItems = submissions.slice(indexOfFirstItem, indexOfLastItem);
-    const totalPages = Math.ceil(submissions.length / ITEMS_PER_PAGE);
+    const currentItems = filteredSubmissions.slice(indexOfFirstItem, indexOfLastItem);
+    const totalPages = Math.ceil(filteredSubmissions.length / ITEMS_PER_PAGE);
 
     const handleNextPage = () => {
       if (currentPage < totalPages) setCurrentPage(prev => prev + 1);
@@ -692,16 +739,57 @@ function App() {
         {/* Tab Content: Data Pendaftar */}
         {adminTab === 'data' && (
           <>
-            {/* Refresh Button */}
-            <div className="flex justify-end mb-4">
-              <button
-                onClick={fetchSubmissions}
-                disabled={isLoadingDashboard}
-                className="flex items-center gap-2 text-white bg-primary hover:bg-blue-700 px-4 py-2 rounded-lg transition-colors disabled:opacity-50 shadow-sm"
-              >
-                <RefreshCw className={`w-4 h-4 ${isLoadingDashboard ? 'animate-spin' : ''}`} />
-                Refresh Data
-              </button>
+            {/* Pencarian + Refresh */}
+            <div className="mb-4 space-y-3">
+              <div className="flex flex-col md:flex-row gap-3 md:items-center justify-between">
+                <div className="relative w-full md:max-w-md">
+                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
+                    placeholder="Cari nama, nama ayah/ibu, asal sekolah, WhatsApp, atau email..."
+                    className="w-full pl-10 pr-9 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all text-sm"
+                  />
+                  {searchQuery && (
+                    <button
+                      onClick={() => { setSearchQuery(''); setCurrentPage(1); }}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100"
+                      title="Hapus pencarian"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+                <button
+                  onClick={fetchSubmissions}
+                  disabled={isLoadingDashboard}
+                  className="flex items-center justify-center gap-2 text-white bg-primary hover:bg-blue-700 px-4 py-2 rounded-lg transition-colors disabled:opacity-50 shadow-sm"
+                >
+                  <RefreshCw className={`w-4 h-4 ${isLoadingDashboard ? 'animate-spin' : ''}`} />
+                  Refresh Data
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {(['semua', 'Gelombang 1', 'Gelombang 2'] as const).map((f) => (
+                  <button
+                    key={f}
+                    onClick={() => { setGelombangFilter(f); setCurrentPage(1); }}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                      gelombangFilter === f
+                        ? 'bg-primary text-white'
+                        : 'bg-white text-gray-600 border border-gray-300 hover:bg-gray-50'
+                    }`}
+                  >
+                    {f === 'semua' ? 'Semua' : f}
+                  </button>
+                ))}
+                <span className="text-xs text-gray-500 ml-1">
+                  {filteredSubmissions.length} dari {submissions.length} pendaftar
+                </span>
+                <span className="text-xs text-gray-400 ml-auto hidden md:inline">Tekan / untuk mencari</span>
+              </div>
             </div>
 
             {/* Stats Cards */}
@@ -800,9 +888,21 @@ function App() {
                           </td>
                         </tr>
                       )
+                    ) : currentItems.length === 0 ? (
+                      <tr>
+                        <td colSpan={13} className="px-6 py-12 text-center">
+                          <p className="text-gray-500">Tidak ada data yang cocok dengan pencarian</p>
+                          <button
+                            onClick={resetPencarian}
+                            className="mt-3 px-4 py-2 text-sm font-medium text-primary bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors"
+                          >
+                            Reset pencarian
+                          </button>
+                        </td>
+                      </tr>
                     ) : (
                       currentItems.map((data, index) => {
-                        const gelombang = getGelombang(data.tanggalPendaftaran);
+                        const gelombang = getGelombang(data.tanggalPendaftaran, gelombangCutoff);
                         return (
                           <tr key={data.id} className="hover:bg-gray-50 transition-colors">
                             <td className="px-6 py-4 whitespace-nowrap text-gray-500">{indexOfFirstItem + index + 1}</td>
@@ -818,7 +918,7 @@ function App() {
                                 {gelombang}
                               </span>
                             </td>
-                            <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-900">{data.namaLengkap || '-'}</td>
+                            <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-900">{sorotTeks(data.namaLengkap || '', searchQuery)}</td>
                             <td className="px-6 py-4 whitespace-nowrap">
                               <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
                                 data.jenisKelamin === 'Laki-laki'
@@ -830,10 +930,10 @@ function App() {
                                 {data.jenisKelamin || '-'}
                               </span>
                             </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-gray-600">{data.namaAyah || '-'}</td>
-                            <td className="px-6 py-4 whitespace-nowrap text-gray-600">{data.namaIbu || '-'}</td>
-                            <td className="px-6 py-4 whitespace-nowrap text-green-600 font-medium">{data.noWhatsapp || '-'}</td>
-                            <td className="px-6 py-4 whitespace-nowrap text-gray-600">{data.email || '-'}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-gray-600">{sorotTeks(data.namaAyah || '', searchQuery)}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-gray-600">{sorotTeks(data.namaIbu || '', searchQuery)}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-green-600 font-medium">{sorotTeks(data.noWhatsapp || '', searchQuery)}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-gray-600">{sorotTeks(data.email || '', searchQuery)}</td>
 
                             {/* Link Drive Columns */}
                             <td className="px-6 py-4 whitespace-nowrap text-center">
@@ -873,10 +973,10 @@ function App() {
               </div>
 
               {/* Pagination Controls */}
-              {submissions.length > 0 && (
+              {filteredSubmissions.length > 0 && (
                 <div className="bg-white px-6 py-4 border-t border-gray-200 flex items-center justify-between">
                   <span className="text-sm text-gray-500">
-                    Menampilkan <span className="font-medium text-gray-900">{indexOfFirstItem + 1}</span> - <span className="font-medium text-gray-900">{Math.min(indexOfLastItem, submissions.length)}</span> dari <span className="font-medium text-gray-900">{submissions.length}</span> data
+                    Menampilkan <span className="font-medium text-gray-900">{indexOfFirstItem + 1}</span> - <span className="font-medium text-gray-900">{Math.min(indexOfLastItem, filteredSubmissions.length)}</span> dari <span className="font-medium text-gray-900">{filteredSubmissions.length}</span> data
                   </span>
                   <div className="flex items-center gap-2">
                     <button
@@ -994,6 +1094,18 @@ function App() {
                     rows={4}
                     className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all resize-none"
                   />
+                </div>
+
+                {/* Batas Akhir Gelombang 1 */}
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">Batas akhir Gelombang 1</label>
+                  <input
+                    type="date"
+                    value={gelombangCutoff}
+                    onChange={(e) => setGelombangCutoff(e.target.value)}
+                    className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">Pendaftar sampai tanggal ini masuk Gelombang 1, sesudahnya Gelombang 2.</p>
                 </div>
 
                 {/* Save Button */}

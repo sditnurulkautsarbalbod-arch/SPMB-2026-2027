@@ -138,7 +138,7 @@ export const INITIAL_NOTIFICATION: NotificationSettings = {
 // Gelombang (Wave) helper
 export const GELOMBANG_CUTOFF_DATE = '2026-02-07'; // Gelombang 1 deadline
 
-export const getGelombang = (tanggalPendaftaran: string): string => {
+export const getGelombang = (tanggalPendaftaran: string, cutoff: string = GELOMBANG_CUTOFF_DATE): string => {
   if (!tanggalPendaftaran) return '-';
 
   // Parse the date - handle both formats: YYYY-MM-DD and DD-MM-YYYY
@@ -152,9 +152,11 @@ export const getGelombang = (tanggalPendaftaran: string): string => {
 
   // Compare dates
   const registrationDate = new Date(dateStr);
-  const cutoffDate = new Date(GELOMBANG_CUTOFF_DATE);
+  const cutoffDate = new Date(cutoff);
+  // Cutoff tidak valid -> pakai konstanta, jangan jatuhkan semua ke Gelombang 2.
+  const batas = isNaN(cutoffDate.getTime()) ? new Date(GELOMBANG_CUTOFF_DATE) : cutoffDate;
 
   if (isNaN(registrationDate.getTime())) return '-';
 
-  return registrationDate <= cutoffDate ? 'Gelombang 1' : 'Gelombang 2';
+  return registrationDate <= batas ? 'Gelombang 1' : 'Gelombang 2';
 };

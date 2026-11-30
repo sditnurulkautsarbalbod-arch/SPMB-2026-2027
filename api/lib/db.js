@@ -86,8 +86,11 @@ async function ensureTables(sql) {
     is_active BOOLEAN NOT NULL DEFAULT FALSE,
     type TEXT NOT NULL DEFAULT 'info',
     title TEXT NOT NULL DEFAULT '',
-    message TEXT NOT NULL DEFAULT ''
+    message TEXT NOT NULL DEFAULT '',
+    gelombang_cutoff TEXT NOT NULL DEFAULT '2026-02-07'
   )`;
+  // Tabel sudah ada di produksi sebelum kolom gelombang_cutoff ditambah.
+  await sql`ALTER TABLE pengaturan ADD COLUMN IF NOT EXISTS gelombang_cutoff TEXT NOT NULL DEFAULT '2026-02-07'`;
 }
 
 // INSERT satu baris pendaftar. Nama kolom berasal dari FIELD_MAP
