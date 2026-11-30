@@ -50,6 +50,29 @@ const sorotTeks = (teks: string, kata: string): React.ReactNode => {
     ? <mark key={i} className="bg-yellow-200 rounded px-0.5">{p}</mark> : p)}</>);
 };
 
+// Tautan undangan grup WA SPMB — ISI dengan tautan undangan grup
+// (https://chat.whatsapp.com/...). Dipakai di teks sapaan pendaftar.
+const LINK_GRUP_SPMB = '';
+
+// Nomor WA ke format internasional untuk wa.me (08... -> 62...).
+const nomorWaInternasional = (no: string): string => {
+  const angka = (no || '').replace(/\D/g, '');
+  if (angka.startsWith('0')) return '62' + angka.slice(1);
+  return angka;
+};
+
+// Teks sapaan untuk pendaftar (salam + terima kasih + tautan grup).
+const teksSapaPendaftar = (namaAnak: string): string => {
+  const barisGrup = LINK_GRUP_SPMB
+    ? `\n\nSilakan bergabung ke grup SPMB SD IT Nurul Kautsar melalui tautan berikut:\n${LINK_GRUP_SPMB}`
+    : '';
+  return `Assalamu'alaikum warahmatullahi wabarakatuh,\n\nTerima kasih telah mendaftar di SPMB SD IT Nurul Kautsar. Pendaftaran ananda ${namaAnak} sudah kami terima.${barisGrup}\n\nTerima kasih.`;
+};
+
+// Tautan WA pendaftar (membuka WhatsApp Web) dengan teks sapaan terisi.
+const tautanWaPendaftar = (no: string, namaAnak: string): string =>
+  `https://wa.me/${nomorWaInternasional(no)}?text=${encodeURIComponent(teksSapaPendaftar(namaAnak))}`;
+
 // CHANGE: Mengambil password dari Environment Variable (Vercel)
 // Jika di Vercel tidak diset, defaultnya adalah 'admin'
 const ADMIN_PASSWORD = (import.meta as any).env?.VITE_ADMIN_PASSWORD || 'admin'; 
@@ -999,10 +1022,10 @@ function App() {
                       <th className="px-6 py-4 whitespace-nowrap">Nama Ibu</th>
                       <th className="px-6 py-4 whitespace-nowrap">Whatsapp</th>
                       <th className="px-6 py-4 whitespace-nowrap">Email</th>
+                      <th className="px-6 py-4 whitespace-nowrap text-center">Bukti Transfer</th>
                       <th className="px-6 py-4 whitespace-nowrap text-center">Foto Siswa</th>
                       <th className="px-6 py-4 whitespace-nowrap text-center">Kartu Keluarga</th>
                       <th className="px-6 py-4 whitespace-nowrap text-center">Akta Kelahiran</th>
-                      <th className="px-6 py-4 whitespace-nowrap text-center">Bukti Transfer</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
@@ -1061,10 +1084,23 @@ function App() {
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-gray-600">{sorotTeks(data.namaAyah || '', searchQuery)}</td>
                             <td className="px-6 py-4 whitespace-nowrap text-gray-600">{sorotTeks(data.namaIbu || '', searchQuery)}</td>
-                            <td className="px-6 py-4 whitespace-nowrap text-green-600 font-medium">{sorotTeks(data.noWhatsapp || '', searchQuery)}</td>
+                            <td className="px-6 py-4 whitespace-nowrap text-green-600 font-medium">
+                              {data.noWhatsapp ? (
+                                <a href={tautanWaPendaftar(data.noWhatsapp, data.namaLengkap || '')} target="_blank" rel="noopener noreferrer" className="hover:underline" title="Kirim pesan WA ke pendaftar">
+                                  {sorotTeks(data.noWhatsapp, searchQuery)}
+                                </a>
+                              ) : '-'}
+                            </td>
                             <td className="px-6 py-4 whitespace-nowrap text-gray-600">{sorotTeks(data.email || '', searchQuery)}</td>
 
                             {/* Link Drive Columns */}
+                            <td className="px-6 py-4 whitespace-nowrap text-center">
+                              {data.linkTransfer ? (
+                                <a href={data.linkTransfer} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 bg-blue-50 px-3 py-1 rounded-full text-xs font-semibold transition-colors">
+                                  Lihat <ExternalLink className="w-3 h-3" />
+                                </a>
+                              ) : <span className="text-gray-400">-</span>}
+                            </td>
                             <td className="px-6 py-4 whitespace-nowrap text-center">
                               {data.linkFoto ? (
                                 <a href={data.linkFoto} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 bg-blue-50 px-3 py-1 rounded-full text-xs font-semibold transition-colors">
@@ -1082,13 +1118,6 @@ function App() {
                             <td className="px-6 py-4 whitespace-nowrap text-center">
                               {data.linkAkta ? (
                                 <a href={data.linkAkta} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 bg-blue-50 px-3 py-1 rounded-full text-xs font-semibold transition-colors">
-                                  Lihat <ExternalLink className="w-3 h-3" />
-                                </a>
-                              ) : <span className="text-gray-400">-</span>}
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-center">
-                              {data.linkTransfer ? (
-                                <a href={data.linkTransfer} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 bg-blue-50 px-3 py-1 rounded-full text-xs font-semibold transition-colors">
                                   Lihat <ExternalLink className="w-3 h-3" />
                                 </a>
                               ) : <span className="text-gray-400">-</span>}
