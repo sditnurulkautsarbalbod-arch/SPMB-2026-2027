@@ -116,5 +116,5 @@ export async function insertPendaftar(sql, baris) {
   const placeholders = cols.map((_, i) => '$' + (i + 1)).join(', ');
   const query =
     'INSERT INTO pendaftar (' + cols.join(', ') + ') VALUES (' + placeholders + ')';
-  await sql.query(query, cols.map((c) => baris[c]));
+  await sql(query, cols.map((c) => baris[c]));
 }

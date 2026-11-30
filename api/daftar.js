@@ -147,6 +147,6 @@ export default async (req, res) => {
   } catch (e) {
     if (e && e.code === '42P01') resetTablesReady();
     console.error(e);
-    return res.status(500).json({ error: 'Terjadi kesalahan server.', detail: String((e && (e.message || e.code)) || e), code: (e && e.code) || null });
+    return res.status(500).json({ error: 'Terjadi kesalahan server.' });
   }
 };
