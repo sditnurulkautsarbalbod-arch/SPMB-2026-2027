@@ -78,13 +78,14 @@ export function barisKePayload(row) {
 }
 
 // Baris DB -> bentuk JSON yang diharapkan dashboard
-// (key sama seperti doGet GAS).
+// (key sama seperti doGet GAS). nik disertakan untuk pindai duplikat.
 export function barisKeDashboard(row) {
   return {
     id: row.id,
     tanggalPendaftaran: row.created_at,
     namaLengkap: row.nama_lengkap,
     jenisKelamin: row.jenis_kelamin,
+    nik: row.nik,
     namaAyah: row.nama_ayah,
     namaIbu: row.nama_ibu,
     noWhatsapp: row.no_whatsapp,
