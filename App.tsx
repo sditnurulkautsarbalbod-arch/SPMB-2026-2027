@@ -131,6 +131,7 @@ function App() {
   const [hapusPendaftar, setHapusPendaftar] = useState<SubmittedStudentData | null>(null);
   const [menghapusPendaftar, setMenghapusPendaftar] = useState(false);
   const [tampilkanDuplikat, setTampilkanDuplikat] = useState(false);
+  const [memeriksaDuplikat, setMemeriksaDuplikat] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // --- Notification State ---
@@ -909,7 +910,6 @@ function App() {
     const totalPerempuan = submissions.filter(s => s.jenisKelamin === 'Perempuan').length;
     const hitungGelombang = (nama: string) =>
       submissions.filter(s => getGelombang(s.tanggalPendaftaran, daftarGelombang) === nama).length;
-    const totalDiLuar = hitungGelombang(DI_LUAR_GELOMBANG);
 
     // Logic Pencarian + Filter Gelombang (client-side, atas data yang sudah dimuat)
     const kataKunci = searchQuery.trim().toLowerCase();
@@ -1119,12 +1119,19 @@ function App() {
                   )}
                 </div>
                 <button
-                  onClick={() => setTampilkanDuplikat(v => !v)}
-                  className="flex items-center justify-center gap-2 text-gray-700 bg-white hover:bg-gray-50 px-4 py-2 rounded-lg border border-gray-300 transition-colors shadow-sm"
+                  onClick={() => {
+                    if (tampilkanDuplikat) { setTampilkanDuplikat(false); return; }
+                    // Pindai berjalan sinkron & cepat, jadi jeda sebentar supaya
+                    // spinner sempat terlihat sebelum panel terbuka.
+                    setMemeriksaDuplikat(true);
+                    setTimeout(() => { setTampilkanDuplikat(true); setMemeriksaDuplikat(false); }, 350);
+                  }}
+                  disabled={memeriksaDuplikat}
+                  className="flex items-center justify-center gap-2 text-gray-700 bg-white hover:bg-gray-50 px-4 py-2 rounded-lg border border-gray-300 transition-colors shadow-sm disabled:opacity-50"
                   title="Pindai NIK yang terdaftar lebih dari satu kali"
                 >
-                  <Copy className="w-4 h-4" />
-                  Cek Duplikat
+                  {memeriksaDuplikat ? <Loader2 className="w-4 h-4 animate-spin" /> : <Copy className="w-4 h-4" />}
+                  {memeriksaDuplikat ? 'Memeriksa...' : 'Cek Duplikat'}
                   {kelompokDuplikat.length + kelompokKemungkinan.length > 0 && (
                     <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">{kelompokDuplikat.length + kelompokKemungkinan.length}</span>
                   )}
@@ -1139,7 +1146,7 @@ function App() {
                 </button>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {['semua', ...daftarGelombang.map(g => g.nama), DI_LUAR_GELOMBANG].map((f) => (
+                {['semua', ...daftarGelombang.map(g => g.nama)].map((f) => (
                   <button
                     key={f}
                     onClick={() => { setGelombangFilter(f); setCurrentPage(1); }}
@@ -1210,18 +1217,6 @@ function App() {
                 );
               })}
 
-              {/* Kartu Di luar gelombang (hanya bila ada) */}
-              {totalDiLuar > 0 && (
-                <div className="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-500">Di luar gelombang</p>
-                    <p className="text-2xl md:text-3xl font-bold text-gray-600 mt-1">{totalDiLuar}</p>
-                  </div>
-                  <div className="p-3 bg-gray-50 rounded-full">
-                    <span className="text-gray-600 font-bold text-sm">–</span>
-                  </div>
-                </div>
-              )}
             </div>
 
             {/* Panel Duplikat */}
@@ -1306,9 +1301,13 @@ function App() {
                             <td className="px-6 py-4 whitespace-nowrap text-gray-500">{indexOfFirstItem + index + 1}</td>
                             <td className="px-6 py-4 whitespace-nowrap text-gray-600">{data.tanggalPendaftaran ? data.tanggalPendaftaran.split('T')[0] : '-'}</td>
                             <td className="px-6 py-4 whitespace-nowrap">
-                              <span className={`px-2 py-1 rounded-full text-xs font-semibold ${warnaPill.pill}`}>
-                                {gelombang}
-                              </span>
+                              {gelombang === DI_LUAR_GELOMBANG ? (
+                                <span className="text-gray-400">–</span>
+                              ) : (
+                                <span className={`px-2 py-1 rounded-full text-xs font-semibold ${warnaPill.pill}`}>
+                                  {gelombang}
+                                </span>
+                              )}
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap font-medium text-gray-900">{sorotTeks(data.namaLengkap || '', searchQuery)}</td>
                             <td className="px-6 py-4 whitespace-nowrap">
@@ -1693,8 +1692,7 @@ function App() {
             <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 animate-fade-in-up">
               <h3 className="text-xl font-bold text-center text-gray-900 mb-2">Hapus {hapusGelombang.nama}?</h3>
               <p className="text-center text-gray-500 mb-6">
-                Gelombang ini akan dihapus. Pendaftar di dalamnya akan dihitung ulang ke gelombang lain
-                atau "Di luar gelombang" setelah disimpan.
+                Gelombang ini akan dihapus. Pendaftar di dalamnya akan dihitung ulang ke gelombang lain setelah disimpan.
               </p>
               <div className="flex gap-3 justify-center">
                 <button
