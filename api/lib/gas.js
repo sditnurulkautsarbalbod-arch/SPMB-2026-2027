@@ -2,7 +2,7 @@
 // URL ini dulu dipakai browser; sekarang hanya dipanggil server-side
 // dari Vercel — browser tidak lagi menyentuh GAS langsung.
 export const GAS_URL =
-  'https://script.google.com/macros/s/AKfycbwHedOP5n0NyZED3NmQ4Zw2wPH3CT-PrEKdEaEZQ-V3liNBubM0lwEozCiM3Np9Bc6y/exec';
+  'https://script.google.com/macros/s/AKfycbw9sCy5SOudV9tTVZLDfkNm111ltK1iycWx-pZ1K3cBYHu7_wINOXdRgTeau92Qc6nx/exec';
 
 // Teruskan payload pendaftaran ke GAS (doPost). Kembalikan JSON hasil GAS.
 // Melempar Error bila jaringan gagal, balasan bukan JSON, atau GAS
