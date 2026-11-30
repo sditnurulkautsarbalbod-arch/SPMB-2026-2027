@@ -1081,7 +1081,7 @@ function App() {
             </div>
 
             {/* Table Section */}
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden hidden md:flex flex-col h-full">
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col h-full">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-left">
                   <thead className="bg-gray-50 text-gray-700 border-b border-gray-200 font-semibold uppercase text-xs tracking-wider">
@@ -1204,72 +1204,9 @@ function App() {
               </div>
             </div>
 
-            {/* Kartu Pendaftar (mobile) */}
-            <div className="md:hidden space-y-3">
-              {currentItems.length === 0 ? (
-                <div className="bg-white rounded-xl shadow-sm border border-gray-200 px-6 py-12 text-center">
-                  {isLoadingDashboard ? (
-                    <p className="text-gray-500">Mengambil data...</p>
-                  ) : submissions.length === 0 ? (
-                    <p className="text-gray-400">Belum ada data pendaftaran yang masuk.</p>
-                  ) : (
-                    <>
-                      <p className="text-gray-500">Tidak ada data yang cocok dengan pencarian</p>
-                      <button
-                        onClick={resetPencarian}
-                        className="mt-3 px-4 py-2 text-sm font-medium text-primary bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors"
-                      >
-                        Reset pencarian
-                      </button>
-                    </>
-                  )}
-                </div>
-              ) : (
-                currentItems.map((data) => {
-                  const gelombang = getGelombang(data.tanggalPendaftaran, daftarGelombang);
-                  const warnaPill = warnaGelombang(gelombang, daftarGelombang);
-                  return (
-                    <div key={data.id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 space-y-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="font-semibold text-gray-900">{sorotTeks(data.namaLengkap || '', searchQuery)}</p>
-                          <p className="text-xs text-gray-500 mt-0.5">{data.tanggalPendaftaran ? data.tanggalPendaftaran.split('T')[0] : '-'} • {data.jenisKelamin || '-'}</p>
-                        </div>
-                        <span className={`shrink-0 px-2 py-1 rounded-full text-xs font-semibold ${warnaPill.pill}`}>
-                          {gelombang}
-                        </span>
-                      </div>
-                      <div className="text-sm space-y-1 text-gray-600">
-                        <p>Ayah: {sorotTeks(data.namaAyah || '', searchQuery)}</p>
-                        <p>Ibu: {sorotTeks(data.namaIbu || '', searchQuery)}</p>
-                        <p className="break-all">Email: {sorotTeks(data.email || '', searchQuery)}</p>
-                      </div>
-                      {data.noWhatsapp ? (
-                        <a href={tautanWaPendaftar(data.noWhatsapp, data.namaLengkap || '', pesanWa)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-green-700 bg-green-50 hover:bg-green-100 px-3 py-2 rounded-lg text-sm font-semibold">
-                          <Smartphone className="w-4 h-4" /> {data.noWhatsapp}
-                        </a>
-                      ) : null}
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        {[
-                          { label: 'Bukti Transfer', url: data.linkTransfer },
-                          { label: 'Foto Siswa', url: data.linkFoto },
-                          { label: 'Kartu Keluarga', url: data.linkKK },
-                          { label: 'Akta Kelahiran', url: data.linkAkta },
-                        ].map((d) => d.url ? (
-                          <a key={d.label} href={d.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 bg-blue-50 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors">
-                            {d.label} <ExternalLink className="w-3 h-3" />
-                          </a>
-                        ) : null)}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
             {/* Pagination Controls */}
             {filteredSubmissions.length > 0 && (
-              <div className="bg-white px-4 md:px-6 py-4 rounded-xl shadow-sm border border-gray-200 flex flex-col sm:flex-row gap-3 sm:items-center justify-between mt-3">
+              <div className="bg-white px-6 py-4 border-t border-gray-200 flex items-center justify-between">
                   <span className="text-sm text-gray-500">
                     Menampilkan <span className="font-medium text-gray-900">{indexOfFirstItem + 1}</span> - <span className="font-medium text-gray-900">{Math.min(indexOfLastItem, filteredSubmissions.length)}</span> dari <span className="font-medium text-gray-900">{filteredSubmissions.length}</span> data
                   </span>
@@ -1296,6 +1233,7 @@ function App() {
                   </div>
                 </div>
               )}
+            </div>
           </>
         )}
 
