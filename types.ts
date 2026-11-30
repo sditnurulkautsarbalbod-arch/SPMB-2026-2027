@@ -178,3 +178,30 @@ export const getGelombang = (tanggalPendaftaran: string, waves: Gelombang[] = []
   }
   return tgl <= GELOMBANG_CUTOFF_DATE ? 'Gelombang 1' : 'Gelombang 2';
 };
+
+// Format YYYY-MM-DD ke Indonesia, cth. '2027-02-15' -> '15 Februari 2027'.
+const BULAN_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+export const formatTanggalID = (iso: string): string => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${d} ${BULAN_ID[m - 1]} ${y}`;
+};
+
+// Status kunci pendaftaran mengikuti jadwal gelombang. Daftar kosong =
+// terbuka (fallback, sama seperti klasifikasi). Pesan otomatis dipakai
+// modal + overlay saat form terkunci.
+export const statusJadwalGelombang = (waves: Gelombang[], hariIni: string): { terbuka: boolean; pesan: string } => {
+  const daftar = Array.isArray(waves) ? waves : [];
+  if (daftar.length === 0) return { terbuka: true, pesan: '' };
+  for (const w of daftar) {
+    const mulaiOk = !w.tanggalMulai || hariIni >= w.tanggalMulai;
+    const akhirOk = !w.tanggalAkhir || hariIni <= w.tanggalAkhir;
+    if (mulaiOk && akhirOk) return { terbuka: true, pesan: '' };
+  }
+  const berikutnya = daftar
+    .filter((w) => w.tanggalMulai && w.tanggalMulai > hariIni)
+    .sort((a, b) => (a.tanggalMulai! < b.tanggalMulai! ? -1 : 1))[0];
+  if (berikutnya) {
+    return { terbuka: false, pesan: `Pendaftaran ${berikutnya.nama} dibuka ${formatTanggalID(berikutnya.tanggalMulai)}.` };
+  }
+  return { terbuka: false, pesan: 'Pendaftaran sudah ditutup.' };
+};

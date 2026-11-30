@@ -5,7 +5,7 @@ import {
   ChevronLeft, ChevronRight, UserCheck, Bell, Database, Eye, EyeOff,
   Search, X, Layers
 } from 'lucide-react';
-import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, getGelombang, Gelombang, DI_LUAR_GELOMBANG } from './types';
+import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, getGelombang, Gelombang, DI_LUAR_GELOMBANG, statusJadwalGelombang } from './types';
 import {
   FormSection,
   InputField,
@@ -102,6 +102,25 @@ function App() {
   const [showUserNotification, setShowUserNotification] = useState(false);
   const [isFormBlocked, setIsFormBlocked] = useState(false);
 
+  // Kunci pendaftaran mengikuti jadwal gelombang (tanggal lokal browser).
+  // Notifikasi efektif: manual (bila aktif) menang atas pesan otomatis jadwal.
+  const tglHariIni = (() => {
+    const n = new Date();
+    return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+  })();
+  const jadwalGelombang = statusJadwalGelombang(daftarGelombang, tglHariIni);
+  const notifikasiEfektif: NotificationSettings = notificationSettings.isActive
+    ? notificationSettings
+    : !jadwalGelombang.terbuka
+      ? { isActive: true, type: 'blocking', title: 'Pendaftaran Ditutup Sementara', message: jadwalGelombang.pesan }
+      : INITIAL_NOTIFICATION;
+  // Teks overlay saat form terkunci: alasan kuncinya (jadwal didahulukan).
+  const pesanOverlay = !jadwalGelombang.terbuka
+    ? jadwalGelombang.pesan
+    : notificationSettings.isActive && notificationSettings.message
+      ? notificationSettings.message
+      : 'Silakan tunggu informasi lebih lanjut.';
+
   // --- Effects ---
   
   // 1. Check Login Session on Mount
@@ -174,23 +193,24 @@ function App() {
     fetchGelombang();
   }, []);
 
-  // 6. Show Notification Modal on Form View
+  // 6. Show Notification Modal on Form View. Kunci ikut jadwal gelombang;
+  // notifikasi manual (bila aktif) tetap ditampilkan seperti sekarang.
   useEffect(() => {
     if (currentView === 'form') {
+      const kunciJadwal = !statusJadwalGelombang(daftarGelombang, tglHariIni).terbuka;
       if (notificationSettings.isActive) {
         setShowUserNotification(true);
-        if (notificationSettings.type === 'blocking') {
-          setIsFormBlocked(true);
-        } else {
-          setIsFormBlocked(false);
-        }
+        setIsFormBlocked(notificationSettings.type === 'blocking' || kunciJadwal);
+      } else if (kunciJadwal) {
+        setShowUserNotification(true);
+        setIsFormBlocked(true);
       } else {
         // Reset states when notification is disabled
         setShowUserNotification(false);
         setIsFormBlocked(false);
       }
     }
-  }, [currentView, notificationSettings]);
+  }, [currentView, notificationSettings, daftarGelombang]);
 
   // --- Helpers ---
   const fileToBase64 = (file: File): Promise<string> => {
@@ -1346,7 +1366,7 @@ function App() {
               <Bell className="w-8 h-8 text-red-600" />
             </div>
             <h3 className="text-xl font-bold text-red-800 mb-2">Pendaftaran Ditutup Sementara</h3>
-            <p className="text-gray-600">Silakan tunggu informasi lebih lanjut.</p>
+            <p className="text-gray-600">{pesanOverlay}</p>
           </div>
         </div>
       )}
@@ -1701,7 +1721,7 @@ function App() {
       {/* User Notification Modal */}
       {showUserNotification && (
         <UserNotificationModal
-          notification={notificationSettings}
+          notification={notifikasiEfektif}
           onClose={handleCloseUserNotification}
           isBlocked={isFormBlocked}
           onAdminLogin={() => {
