@@ -14,7 +14,9 @@ export interface StudentFormData {
   kecamatan: string;
   rtRw: string;
   tempatTinggal: string;
+  tempatTinggalLainnya: string;
   modaTransportasi: string;
+  modaTransportasiLainnya: string;
   anakKeberapa: string;
   jumlahSaudara: string;
   tinggiBadan: string;
@@ -29,6 +31,7 @@ export interface StudentFormData {
   nikAyah: string;
   tanggalLahirAyah: string;
   pendidikanAyah: string;
+  pendidikanAyahLainnya: string;
   pekerjaanAyah: string;
   penghasilanAyah: string;
 
@@ -37,6 +40,7 @@ export interface StudentFormData {
   nikIbu: string;
   tanggalLahirIbu: string;
   pendidikanIbu: string;
+  pendidikanIbuLainnya: string;
   pekerjaanIbu: string;
   penghasilanIbu: string;
 
@@ -45,6 +49,7 @@ export interface StudentFormData {
   nikWali: string;
   tanggalLahirWali: string;
   pendidikanWali: string;
+  pendidikanWaliLainnya: string;
   pekerjaanWali: string;
   penghasilanWali: string;
 
@@ -78,7 +83,9 @@ export const INITIAL_STATE: StudentFormData = {
   kecamatan: '',
   rtRw: '',
   tempatTinggal: '',
+  tempatTinggalLainnya: '',
   modaTransportasi: '',
+  modaTransportasiLainnya: '',
   anakKeberapa: '',
   jumlahSaudara: '',
   tinggiBadan: '',
@@ -86,23 +93,26 @@ export const INITIAL_STATE: StudentFormData = {
   jarakSekolah: '',
   riwayatPenyakit: '',
   kelainanJasmani: '',
-  penerimaKPS: 'Tidak',
+  penerimaKPS: '',
   namaAyah: '',
   nikAyah: '',
   tanggalLahirAyah: '',
   pendidikanAyah: '',
+  pendidikanAyahLainnya: '',
   pekerjaanAyah: '',
   penghasilanAyah: '',
   namaIbu: '',
   nikIbu: '',
   tanggalLahirIbu: '',
   pendidikanIbu: '',
+  pendidikanIbuLainnya: '',
   pekerjaanIbu: '',
   penghasilanIbu: '',
   namaWali: '',
   nikWali: '',
   tanggalLahirWali: '',
   pendidikanWali: '',
+  pendidikanWaliLainnya: '',
   pekerjaanWali: '',
   penghasilanWali: '',
   noWhatsapp: '',
@@ -111,9 +121,9 @@ export const INITIAL_STATE: StudentFormData = {
 
 export const OPTIONS = {
   jenisKelamin: ['Laki-laki', 'Perempuan'],
-  tempatTinggal: ['Bersama Ortu', 'Wali', 'Asrama', 'Panti Asuhan', 'Pesantren'],
-  modaTransportasi: ['Jalan Kaki', 'Angkutan Umum', 'Ojek', 'Sepeda', 'Sepeda Motor', 'Mobil Pribadi'],
-  pendidikan: ['SD/Sederajat', 'SMP/Sederajat', 'SMA/Sederajat', 'D1', 'D2', 'D3', 'S1', 'S2', 'S3', 'Tidak Sekolah'],
+  tempatTinggal: ['Bersama Ortu', 'Wali', 'Asrama', 'Panti Asuhan', 'Pesantren', 'Lainnya'],
+  modaTransportasi: ['Jalan Kaki', 'Angkutan Umum', 'Ojek', 'Sepeda', 'Sepeda Motor', 'Mobil Pribadi', 'Lainnya'],
+  pendidikan: ['SD/Sederajat', 'SMP/Sederajat', 'SMA/Sederajat', 'D1', 'D2', 'D3', 'S1', 'S2', 'S3', 'Tidak Sekolah', 'Lainnya'],
   penghasilan: ['Tidak Berpenghasilan', 'Kurang dari 500.000', '500.000 - 999.999', '1.000.000 - 1.999.999', '2.000.000 - 4.999.999', '5.000.000 - 20.000.000', 'Lebih dari 20.000.000'],
   pilihanYaTidak: ['Ya', 'Tidak']
 };
@@ -204,4 +214,36 @@ export const statusJadwalGelombang = (waves: Gelombang[], hariIni: string): { te
     return { terbuka: false, pesan: `Pendaftaran ${berikutnya.nama} dibuka ${formatTanggalID(berikutnya.tanggalMulai)}.` };
   }
   return { terbuka: false, pesan: 'Pendaftaran sudah ditutup.' };
+};
+
+// Opsi "Lainnya" dengan ketik sendiri (30 Nov 2026). Pasangan field dropdown
+// + kolom teks ketikan. Yang TERSIMPAN adalah teks ketikan, bukan "Lainnya".
+export const FIELD_LAINNYA: { field: keyof StudentFormData; teks: keyof StudentFormData }[] = [
+  { field: 'tempatTinggal', teks: 'tempatTinggalLainnya' },
+  { field: 'modaTransportasi', teks: 'modaTransportasiLainnya' },
+  { field: 'pendidikanAyah', teks: 'pendidikanAyahLainnya' },
+  { field: 'pendidikanIbu', teks: 'pendidikanIbuLainnya' },
+  { field: 'pendidikanWali', teks: 'pendidikanWaliLainnya' },
+];
+
+// Ganti nilai "Lainnya" dengan teks ketikan (trim); kolom teksnya dibuang
+// supaya tidak ikut terkirim ke API. Mengembalikan salinan baru.
+export const terapkanLainnya = (data: StudentFormData): StudentFormData => {
+  const out = { ...data };
+  for (const { field, teks } of FIELD_LAINNYA) {
+    if (out[field] === 'Lainnya') out[field] = out[teks].trim();
+    delete (out as Record<string, unknown>)[teks];
+  }
+  return out;
+};
+
+// Error bila field = "Lainnya" tapi kolom ketikannya kosong.
+export const validasiLainnya = (data: StudentFormData): Record<string, string> => {
+  const errs: Record<string, string> = {};
+  for (const { field, teks } of FIELD_LAINNYA) {
+    if (data[field] === 'Lainnya' && !data[teks].trim()) {
+      errs[teks] = 'Tulis pilihan lainnya';
+    }
+  }
+  return errs;
 };

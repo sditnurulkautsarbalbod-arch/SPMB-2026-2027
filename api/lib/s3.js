@@ -13,8 +13,9 @@ import {
 import { randomUUID } from 'crypto';
 
 const MAX_GAMBAR = 4;
-const MAX_UKURAN_BAYTES = 2 * 1024 * 1024; // 2 MB per berkas (frontend kompres ke maks 1 MB)
-const MIME_DIIZINKAN = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const MAX_UKURAN_BAYTES = 2 * 1024 * 1024; // 2 MB per gambar (frontend kompres ke maks 1 MB)
+const MAX_UKURAN_PDF_BAYTES = 10 * 1024 * 1024; // 10 MB per PDF (tidak dikompres; sama dengan cap input frontend)
+const MIME_DIIZINKAN = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
 
 export function s3Siap() {
   return !!(
@@ -48,11 +49,12 @@ export function decodeGambar(g) {
   if (!g || typeof g !== 'object') throw new Error('Data gambar tidak valid.');
   const mime = String(g.mime || g.mimeType || '');
   const ext = MIME_DIIZINKAN[mime];
-  if (!ext) throw new Error('Format gambar harus JPG, PNG, atau WebP.');
+  if (!ext) throw new Error('Format berkas harus JPG, PNG, WebP, atau PDF.');
   const b64 = String(g.data || '').replace(/^data:[^;]+;base64,/, '');
   if (!b64 || !/^[A-Za-z0-9+/=]+$/.test(b64)) throw new Error('Data gambar tidak valid.');
   const buf = Buffer.from(b64, 'base64');
-  if (!buf.length || buf.length > MAX_UKURAN_BAYTES) throw new Error('Tiap gambar maksimal 2 MB.');
+  const batas = mime === 'application/pdf' ? MAX_UKURAN_PDF_BAYTES : MAX_UKURAN_BAYTES;
+  if (!buf.length || buf.length > batas) throw new Error(mime === 'application/pdf' ? 'Tiap PDF maksimal 10 MB.' : 'Tiap gambar maksimal 2 MB.');
   return { buf, mime, ext };
 }
 

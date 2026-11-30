@@ -5,7 +5,7 @@ import {
   ChevronLeft, ChevronRight, UserCheck, Bell, Database, Eye, EyeOff,
   Search, X, Layers
 } from 'lucide-react';
-import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, getGelombang, Gelombang, DI_LUAR_GELOMBANG, statusJadwalGelombang } from './types';
+import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, getGelombang, Gelombang, DI_LUAR_GELOMBANG, statusJadwalGelombang, terapkanLainnya, validasiLainnya } from './types';
 import {
   FormSection,
   InputField,
@@ -238,6 +238,8 @@ function App() {
     quality = 0.8,
     paksaJpeg = false
   ): Promise<File> => {
+    // PDF tidak bisa dikompres via canvas — lewatkan apa adanya.
+    if (file.type === 'application/pdf') return Promise.resolve(file);
     return new Promise((resolve) => {
       const img = new Image();
       const url = URL.createObjectURL(file);
@@ -402,9 +404,9 @@ function App() {
     if (files && files[0]) {
       const file = files[0];
       
-      // VALIDASI TIPE FILE: HARUS GAMBAR
-      if (!file.type.startsWith('image/')) {
-        setErrors(prev => ({ ...prev, [name]: 'File harus berupa gambar (JPG, JPEG, PNG)' }));
+      // VALIDASI TIPE FILE: HARUS GAMBAR ATAU PDF
+      if (!file.type.startsWith('image/') && file.type !== 'application/pdf') {
+        setErrors(prev => ({ ...prev, [name]: 'File harus berupa gambar atau PDF (JPG, PNG, PDF)' }));
         e.target.value = ''; // Reset input
         return;
       }
@@ -453,6 +455,9 @@ function App() {
       newErrors.email = 'Format email tidak valid';
     }
 
+    // Opsi "Lainnya" wajib diisi teks ketikannya
+    Object.assign(newErrors, validasiLainnya(formData));
+
     // Validate files presence
     if (!fileInputRefs.current.fileFoto) newErrors.fileFoto = 'Wajib upload';
     if (!fileInputRefs.current.fileKK) newErrors.fileKK = 'Wajib upload';
@@ -479,6 +484,15 @@ function App() {
       // 1. Kompres tiap file dulu (maks. 1 MB per file), baru ubah ke base64.
       // Tanpa ini, 4 foto HP mentah jadi payload ~26 MB ke Apps Script.
       const processFile = async (file: File, maxDim: number) => {
+        // PDF dilewatkan apa adanya (cap 1 MB hanya untuk gambar; PDF
+        // tetap tunduk pada cap input 10 MB di handleFileChange).
+        if (file.type === 'application/pdf') {
+          return {
+            data: await fileToBase64(file),
+            mimeType: file.type,
+            fileName: file.name
+          };
+        }
         let hasil = await kompresGambar(file, maxDim);
         if (hasil.size > BATAS_KIRIM_GAMBAR) {
           hasil = await kompresGambar(hasil, 1000, 0.6, true);
@@ -509,15 +523,16 @@ function App() {
         return dateString;
       };
 
-      // 2. Prepare Payload
+      // 2. Prepare Payload — "Lainnya" diganti teks ketikan sebelum dikirim
+      const dataKirim = terapkanLainnya(formData);
       const submissionId = Date.now();
       const payload = {
-        ...formData,
+        ...dataKirim,
         // Override date fields with formatted strings
-        tanggalLahir: formatDate(formData.tanggalLahir),
-        tanggalLahirAyah: formatDate(formData.tanggalLahirAyah),
-        tanggalLahirIbu: formatDate(formData.tanggalLahirIbu),
-        tanggalLahirWali: formatDate(formData.tanggalLahirWali),
+        tanggalLahir: formatDate(dataKirim.tanggalLahir),
+        tanggalLahirAyah: formatDate(dataKirim.tanggalLahirAyah),
+        tanggalLahirIbu: formatDate(dataKirim.tanggalLahirIbu),
+        tanggalLahirWali: formatDate(dataKirim.tanggalLahirWali),
         id: submissionId,
         files: filesPayload
       };
@@ -1439,7 +1454,7 @@ function App() {
               helperText={
                 <span className="block space-y-1">
                   <span className="block">NISN dapat dilihat pada halaman identitas rapor siswa atau ijazah.</span>
-                  <span className="block">Tulis tanda “–” apabila belum memiliki NISN atau tidak bersekolah di TK/RA.</span>
+                  <span className="block">Tulis tanda – apabila belum memiliki NISN atau tidak bersekolah di TK/RA.</span>
                 </span>
               }
             />
@@ -1450,7 +1465,7 @@ function App() {
               onChange={handleChange} 
               required
               error={errors.asalSekolah}
-              helperText='Tulis tanda “–” apabila tidak bersekolah di TK/RA'
+              helperText='Tulis tanda – apabila tidak bersekolah di TK/RA'
             />
             <InputField 
               label="Alamat Asal Sekolah" 
@@ -1459,7 +1474,7 @@ function App() {
               onChange={handleChange} 
               required
               error={errors.alamatAsalSekolah}
-              helperText='Tulis tanda “–” apabila tidak bersekolah di TK/RA'
+              helperText='Tulis tanda – apabila tidak bersekolah di TK/RA'
             />
             <InputField 
               label="Anak Keberapa" 
@@ -1555,6 +1570,17 @@ function App() {
               required
               error={errors.tempatTinggal}
             />
+            {formData.tempatTinggal === 'Lainnya' && (
+              <InputField
+                label="Tempat Tinggal Lainnya"
+                name="tempatTinggalLainnya"
+                value={formData.tempatTinggalLainnya}
+                onChange={handleChange}
+                placeholder="Tulis di sini"
+                required
+                error={errors.tempatTinggalLainnya}
+              />
+            )}
             <SelectField
               label="Moda Transportasi"
               name="modaTransportasi"
@@ -1564,8 +1590,19 @@ function App() {
               required
               error={errors.modaTransportasi}
             />
+            {formData.modaTransportasi === 'Lainnya' && (
+              <InputField
+                label="Moda Transportasi Lainnya"
+                name="modaTransportasiLainnya"
+                value={formData.modaTransportasiLainnya}
+                onChange={handleChange}
+                placeholder="Tulis di sini"
+                required
+                error={errors.modaTransportasiLainnya}
+              />
+            )}
             <InputField 
-              label="Jarak Rumah ke Sekolah (km)" 
+              label="Jarak Rumah ke SD IT Nurul Kautsar (km)" 
               name="jarakSekolah" 
               type="number"
               step="0.1" 
@@ -1574,32 +1611,31 @@ function App() {
               required
               error={errors.jarakSekolah}
             />
-            <SelectField
-              label="Penerima KPS/PKH?"
-              name="penerimaKPS"
-              value={formData.penerimaKPS}
-              onChange={handleChange}
-              options={OPTIONS.pilihanYaTidak}
-            />
           </FormSection>
 
           {/* Data Orang Tua */}
           <FormSection title="Data Orang Tua" icon={<Users className="w-5 h-5" />}>
             <div className="md:col-span-2 text-lg font-semibold text-gray-700 border-b pb-2 mt-2 mb-4">Ayah Kandung</div>
             
-            <InputField label="Nama Ayah" name="namaAyah" value={formData.namaAyah} onChange={handleChange} required error={errors.namaAyah} />
+            <InputField label="Nama Ayah" name="namaAyah" value={formData.namaAyah} onChange={handleChange} placeholder="Sesuai KK" required error={errors.namaAyah} />
             <InputField label="NIK Ayah" name="nikAyah" type="number" value={formData.nikAyah} onChange={handleChange} required error={errors.nikAyah} />
             <InputField label="Tanggal Lahir Ayah" name="tanggalLahirAyah" type="date" value={formData.tanggalLahirAyah} onChange={handleChange} required error={errors.tanggalLahirAyah} />
             <SelectField label="Pendidikan Terakhir" name="pendidikanAyah" value={formData.pendidikanAyah} onChange={handleChange} options={OPTIONS.pendidikan} required error={errors.pendidikanAyah} />
+            {formData.pendidikanAyah === 'Lainnya' && (
+              <InputField label="Pendidikan Terakhir Ayah Lainnya" name="pendidikanAyahLainnya" value={formData.pendidikanAyahLainnya} onChange={handleChange} placeholder="Tulis di sini" required error={errors.pendidikanAyahLainnya} />
+            )}
             <InputField label="Pekerjaan Ayah" name="pekerjaanAyah" value={formData.pekerjaanAyah} onChange={handleChange} required error={errors.pekerjaanAyah} />
             <SelectField label="Penghasilan Ayah" name="penghasilanAyah" value={formData.penghasilanAyah} onChange={handleChange} options={OPTIONS.penghasilan} required error={errors.penghasilanAyah} />
 
             <div className="md:col-span-2 text-lg font-semibold text-gray-700 border-b pb-2 mt-6 mb-4">Ibu Kandung</div>
 
-            <InputField label="Nama Ibu" name="namaIbu" value={formData.namaIbu} onChange={handleChange} required error={errors.namaIbu} />
+            <InputField label="Nama Ibu" name="namaIbu" value={formData.namaIbu} onChange={handleChange} placeholder="Sesuai KK" required error={errors.namaIbu} />
             <InputField label="NIK Ibu" name="nikIbu" type="number" value={formData.nikIbu} onChange={handleChange} required error={errors.nikIbu} />
             <InputField label="Tanggal Lahir Ibu" name="tanggalLahirIbu" type="date" value={formData.tanggalLahirIbu} onChange={handleChange} required error={errors.tanggalLahirIbu} />
             <SelectField label="Pendidikan Terakhir" name="pendidikanIbu" value={formData.pendidikanIbu} onChange={handleChange} options={OPTIONS.pendidikan} required error={errors.pendidikanIbu} />
+            {formData.pendidikanIbu === 'Lainnya' && (
+              <InputField label="Pendidikan Terakhir Ibu Lainnya" name="pendidikanIbuLainnya" value={formData.pendidikanIbuLainnya} onChange={handleChange} placeholder="Tulis di sini" required error={errors.pendidikanIbuLainnya} />
+            )}
             <InputField label="Pekerjaan Ibu" name="pekerjaanIbu" value={formData.pekerjaanIbu} onChange={handleChange} required error={errors.pekerjaanIbu} />
             <SelectField label="Penghasilan Ibu" name="penghasilanIbu" value={formData.penghasilanIbu} onChange={handleChange} options={OPTIONS.penghasilan} required error={errors.penghasilanIbu} />
           </FormSection>
@@ -1610,6 +1646,9 @@ function App() {
              <InputField label="NIK Wali" name="nikWali" type="number" value={formData.nikWali} onChange={handleChange} />
              <InputField label="Tanggal Lahir Wali" name="tanggalLahirWali" type="date" value={formData.tanggalLahirWali} onChange={handleChange} />
              <SelectField label="Pendidikan Terakhir" name="pendidikanWali" value={formData.pendidikanWali} onChange={handleChange} options={OPTIONS.pendidikan} />
+             {formData.pendidikanWali === 'Lainnya' && (
+               <InputField label="Pendidikan Terakhir Wali Lainnya" name="pendidikanWaliLainnya" value={formData.pendidikanWaliLainnya} onChange={handleChange} placeholder="Tulis di sini" error={errors.pendidikanWaliLainnya} />
+             )}
              <InputField label="Pekerjaan Wali" name="pekerjaanWali" value={formData.pekerjaanWali} onChange={handleChange} />
              <SelectField label="Penghasilan Wali" name="penghasilanWali" value={formData.penghasilanWali} onChange={handleChange} options={OPTIONS.penghasilan} />
           </FormSection>
@@ -1650,8 +1689,8 @@ function App() {
               name="fileFoto" 
               required 
               onChange={handleFileChange} 
-              accept="image/*"
-              helperText="File Gambar (PDF/JPG/PNG), latar belakang merah/biru. Maks. 10 MB, otomatis diperkecil maks. 1 MB saat dikirim"
+              accept="image/*,.pdf,application/pdf"
+              helperText="File Gambar (PDF/JPG/PNG), latar belakang merah/biru. Maks. 10 MB; gambar otomatis diperkecil maks. 1 MB saat dikirim"
               error={errors.fileFoto}
             />
             <FileInputField 
@@ -1659,8 +1698,8 @@ function App() {
               name="fileKK" 
               required 
               onChange={handleFileChange}
-              accept="image/*"
-              helperText="File Gambar (PDF/JPG/PNG). Maks. 10 MB, otomatis diperkecil maks. 1 MB saat dikirim"
+              accept="image/*,.pdf,application/pdf"
+              helperText="File Gambar (PDF/JPG/PNG). Maks. 10 MB; gambar otomatis diperkecil maks. 1 MB saat dikirim"
               error={errors.fileKK}
             />
             <FileInputField 
@@ -1668,8 +1707,8 @@ function App() {
               name="fileAkta" 
               required 
               onChange={handleFileChange}
-              accept="image/*"
-              helperText="File Gambar (PDF/JPG/PNG). Maks. 10 MB, otomatis diperkecil maks. 1 MB saat dikirim"
+              accept="image/*,.pdf,application/pdf"
+              helperText="File Gambar (PDF/JPG/PNG). Maks. 10 MB; gambar otomatis diperkecil maks. 1 MB saat dikirim"
               error={errors.fileAkta}
             />
             <FileInputField 
@@ -1677,8 +1716,8 @@ function App() {
               name="fileTransfer" 
               required 
               onChange={handleFileChange} 
-              accept="image/*"
-              helperText="File Gambar (PDF/JPG/PNG). Pastikan nominal Rp 150.000,-. Maks. 10 MB, otomatis diperkecil maks. 1 MB saat dikirim"
+              accept="image/*,.pdf,application/pdf"
+              helperText="File Gambar (PDF/JPG/PNG). Pastikan nominal Rp 200.000,-. Maks. 10 MB; gambar otomatis diperkecil maks. 1 MB saat dikirim"
               error={errors.fileTransfer}
             />
           </FormSection>

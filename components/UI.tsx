@@ -168,12 +168,11 @@ export const InfoHeader: React.FC = () => (
             Orang tua/wali bertanggung jawab secara hukum atas kebenaran data yang tercantum. Mohon diisi dengan benar dan lengkap karena data ini nantinya akan diinput ke <strong>DAPODIK (DATA POKOK PENDIDIKAN)</strong>.
           </p>
           <ul className="list-disc pl-5 space-y-1">
-            <li>Pastikan usia ananda telah mencapai minimal <strong>5 (lima) tahun 6 (enam) bulan</strong> per tanggal 1 Juli 2026.</li>
-            <li>Ananda yang berusia di bawah 6 (enam) tahun per tanggal 1 Juli 2026 wajib menyertakan <strong>Surat Keterangan Psikologi</strong> dan membawanya pada saat tes.</li>
+            <li>Pastikan usia ananda telah mencapai minimal <strong>6 (enam) tahun</strong> per tanggal 1 Juli 2027.</li>
           </ul>
           <div className="bg-white/50 p-3 rounded-md border border-yellow-200">
             <p className="font-semibold text-red-600">
-              Pastikan Anda telah membayar biaya pendaftaran sebesar Rp150.000,-.
+              Pastikan Anda telah membayar biaya pendaftaran sebesar Rp200.000,-.
             </p>
             <p className="text-xs mt-1">Pendaftaran tidak akan diproses apabila biaya pendaftaran belum dibayarkan.</p>
             <div className="mt-2 font-mono text-sm bg-white p-2 rounded inline-block">
