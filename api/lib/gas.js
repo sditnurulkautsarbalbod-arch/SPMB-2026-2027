@@ -1,0 +1,45 @@
+// Terusan ke Google Apps Script (jalur lama yang tetap hidup).
+// URL ini dulu dipakai browser; sekarang hanya dipanggil server-side
+// dari Vercel — browser tidak lagi menyentuh GAS langsung.
+export const GAS_URL =
+  'https://script.google.com/macros/s/AKfycbwHedOP5n0NyZED3NmQ4Zw2wPH3CT-PrEKdEaEZQ-V3liNBubM0lwEozCiM3Np9Bc6y/exec';
+
+// Teruskan payload pendaftaran ke GAS (doPost). Kembalikan JSON hasil GAS.
+// Melempar Error bila jaringan gagal, balasan bukan JSON, atau GAS
+// mengembalikan {result:'error'}.
+export async function teruskanKeGas(payload) {
+  const res = await fetch(GAS_URL, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+  });
+  const text = await res.text();
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error('Respon GAS tidak valid.');
+  }
+  if (data && data.result === 'error') {
+    throw new Error(data.message || 'GAS mengembalikan error.');
+  }
+  return data;
+}
+
+// Ambil link Drive satu pendaftar dari GAS (doGet) berdasarkan id.
+// GAS doPost tidak mengembalikan link, jadi ini cara mengambilnya.
+// Kembalikan {linkFoto, linkKK, linkAkta, linkTransfer} atau null bila
+// baris belum terbaca (mis. jeda baca-tulis sesaat setelah doPost).
+export async function ambilLinkDariGas(id) {
+  const res = await fetch(GAS_URL, { method: 'GET', redirect: 'follow' });
+  const data = await res.json();
+  if (!Array.isArray(data)) return null;
+  const row = data.find((r) => String(r.id) === String(id));
+  if (!row) return null;
+  return {
+    linkFoto: row.linkFoto || '',
+    linkKK: row.linkKK || '',
+    linkAkta: row.linkAkta || '',
+    linkTransfer: row.linkTransfer || '',
+  };
+}

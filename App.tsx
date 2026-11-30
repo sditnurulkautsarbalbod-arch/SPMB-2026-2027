@@ -18,9 +18,8 @@ import {
 } from './components/UI';
 
 // --- CONFIGURATION ---
-// PASTE YOUR GOOGLE WEB APP URL HERE
-const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwHedOP5n0NyZED3NmQ4Zw2wPH3CT-PrEKdEaEZQ-V3liNBubM0lwEozCiM3Np9Bc6y/exec"; 
-
+// Backend sekarang API Neon di /api/* (Vercel serverless). Browser tidak
+// lagi memanggil Google Apps Script langsung.
 const STORAGE_KEY = 'spmb_form_data';
 const DASHBOARD_CACHE_KEY = 'spmb_dashboard_cache'; // Key untuk cache dashboard
 const ADMIN_SESSION_KEY = 'spmb_admin_session'; // Key untuk sesi login admin
@@ -205,27 +204,11 @@ function App() {
     });
   };
 
-  // Fetch Notification Settings from Server
+  // Fetch Notification Settings dari Neon (/api/notifikasi — sumber
+  // kebenaran tunggal; GAS tidak lagi dipakai untuk notifikasi).
   const fetchNotificationSettings = async () => {
-    if (!GOOGLE_SCRIPT_URL || GOOGLE_SCRIPT_URL.includes("PASTE_")) {
-      // Fallback to localStorage if URL not set
-      const savedNotification = localStorage.getItem(NOTIFICATION_KEY);
-      if (savedNotification) {
-        try {
-          const parsed = JSON.parse(savedNotification);
-          setNotificationSettings(parsed);
-        } catch (e) {
-          console.error("Gagal load notification settings", e);
-        }
-      }
-      return;
-    }
-
     try {
-      const response = await fetch(`${GOOGLE_SCRIPT_URL}?action=getNotification`, {
-        method: 'GET',
-        redirect: 'follow'
-      });
+      const response = await fetch('/api/notifikasi');
 
       const responseText = await response.text();
       let data;
@@ -257,19 +240,10 @@ function App() {
   };
 
   const fetchSubmissions = async () => {
-    if (!GOOGLE_SCRIPT_URL || GOOGLE_SCRIPT_URL.includes("PASTE_")) {
-      // Mock data if URL not set
-      return; 
-    }
-
     setIsLoadingDashboard(true);
     try {
       console.log("Fetching dashboard data...");
-      // UPDATE: Tambahkan redirect follow agar fetch request ke GAS berhasil
-      const response = await fetch(GOOGLE_SCRIPT_URL, {
-        method: 'GET',
-        redirect: 'follow' 
-      });
+      const response = await fetch('/api/pendaftar');
       
       const responseText = await response.text();
       let data;
@@ -458,22 +432,14 @@ function App() {
         files: filesPayload
       };
 
-      if (!GOOGLE_SCRIPT_URL || GOOGLE_SCRIPT_URL.includes("PASTE_")) {
-        alert("Konfigurasi Error: URL Google Apps Script belum disetting di kode program (App.tsx).");
-        setIsSubmitting(false);
-        setShowConfirm(false);
-        return;
-      }
-
       console.log("Sending payload...", payload); // Debugging
 
-      // 3. Send to Google Apps Script
-      // UPDATE: Menggunakan header text/plain untuk menghindari CORS Preflight
-      const response = await fetch(GOOGLE_SCRIPT_URL, {
+      // 3. Kirim ke API Neon (simpan dulu, lalu API yang meneruskan ke GAS)
+      const response = await fetch('/api/daftar', {
         method: 'POST',
         body: JSON.stringify(payload),
         headers: {
-          'Content-Type': 'text/plain;charset=utf-8',
+          'Content-Type': 'application/json',
         },
       });
 
@@ -487,10 +453,9 @@ function App() {
         throw new Error("Respon server tidak valid. Kemungkinan script error.");
       }
 
-      // 4. Validate Success result from Script
-      // Script yang baik biasanya mengembalikan { result: 'success' }
-      if (data.result === 'error') {
-        throw new Error(data.message || "Terjadi kesalahan pada server script.");
+      // 4. Validate Success result dari API
+      if (!response.ok || data.result === 'error') {
+        throw new Error(data.error || data.message || "Terjadi kesalahan pada server.");
       }
 
       console.log("Server Response:", data);
@@ -545,27 +510,20 @@ function App() {
     // Always save to localStorage as cache
     localStorage.setItem(NOTIFICATION_KEY, JSON.stringify(notificationSettings));
 
-    if (!GOOGLE_SCRIPT_URL || GOOGLE_SCRIPT_URL.includes("PASTE_")) {
-      alert('Pengaturan notifikasi berhasil disimpan (lokal)!');
-      return;
-    }
-
     setIsSavingNotification(true);
     try {
       const payload = {
-        action: "saveNotification",
         notification: notificationSettings
       };
 
       console.log("Saving notification to server:", payload);
 
-      const response = await fetch(GOOGLE_SCRIPT_URL, {
+      const response = await fetch('/api/notifikasi', {
         method: 'POST',
         body: JSON.stringify(payload),
         headers: {
-          'Content-Type': 'text/plain;charset=utf-8',
+          'Content-Type': 'application/json',
         },
-        redirect: 'follow'
       });
 
       const responseText = await response.text();
@@ -581,8 +539,8 @@ function App() {
 
       console.log("Parsed response:", data);
 
-      if (data.result === 'error') {
-        throw new Error(data.message || "Terjadi kesalahan pada server.");
+      if (!response.ok || data.result === 'error') {
+        throw new Error(data.error || data.message || "Terjadi kesalahan pada server.");
       }
 
       alert('Pengaturan notifikasi berhasil disimpan ke server!');
