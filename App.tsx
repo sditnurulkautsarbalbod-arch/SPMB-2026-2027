@@ -5,7 +5,7 @@ import {
   ChevronLeft, ChevronRight, UserCheck, Bell, Database, Eye, EyeOff,
   Search, X, Layers
 } from 'lucide-react';
-import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, getGelombang, Gelombang, DI_LUAR_GELOMBANG, statusJadwalGelombang, terapkanLainnya, validasiLainnya } from './types';
+import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, PesanWaSettings, getGelombang, Gelombang, DI_LUAR_GELOMBANG, statusJadwalGelombang, terapkanLainnya, validasiLainnya } from './types';
 import {
   FormSection,
   InputField,
@@ -25,6 +25,7 @@ const STORAGE_KEY = 'spmb_form_data';
 const DASHBOARD_CACHE_KEY = 'spmb_dashboard_cache'; // Key untuk cache dashboard
 const ADMIN_SESSION_KEY = 'spmb_admin_session'; // Key untuk sesi login admin
 const NOTIFICATION_KEY = 'spmb_notification_settings'; // Key untuk pengaturan notifikasi
+const PESAN_WA_KEY = 'spmb_pesan_wa'; // Key untuk pengaturan pesan WA
 const GELOMBANG_KEY = 'spmb_gelombang'; // Key cache daftar gelombang
 
 // Warna pill/kartu gelombang berdasarkan urutan (palet kecil, berulang).
@@ -61,17 +62,25 @@ const nomorWaInternasional = (no: string): string => {
   return angka;
 };
 
-// Teks sapaan untuk pendaftar (salam + terima kasih + tautan grup).
-const teksSapaPendaftar = (namaAnak: string): string => {
-  const barisGrup = LINK_GRUP_SPMB
-    ? `\n\nSilakan bergabung ke grup SPMB SD IT Nurul Kautsar melalui tautan berikut:\n${LINK_GRUP_SPMB}`
-    : '';
-  return `Assalamu'alaikum warahmatullahi wabarakatuh,\n\nTerima kasih telah mendaftar di SPMB SD IT Nurul Kautsar. Pendaftaran ananda ${namaAnak} sudah kami terima.${barisGrup}\n\nTerima kasih.`;
+// Teks bawaan pesan WA (dipakai bila pengaturan di tab "Pesan WA" masih
+// kosong). Penanda: {nama} = nama anak, {linkGrup} = tautan grup.
+const DEFAULT_WA_PESAN = `Assalamu'alaikum warahmatullahi wabarakatuh,\n\nTerima kasih telah mendaftar di SPMB SD IT Nurul Kautsar. Pendaftaran ananda {nama} sudah kami terima.\n\nSilakan bergabung ke grup SPMB SD IT Nurul Kautsar melalui tautan berikut:\n{linkGrup}\n\nTerima kasih.`;
+const INITIAL_PESAN_WA: PesanWaSettings = { pesan: DEFAULT_WA_PESAN, linkGrup: LINK_GRUP_SPMB };
+
+// Paragraf ajakan grup pada teks bawaan — dihapus bila tautan grup kosong.
+const PARAGRAF_GRUP_BAWAAN = `\n\nSilakan bergabung ke grup SPMB SD IT Nurul Kautsar melalui tautan berikut:\n{linkGrup}`;
+
+// Terapkan template pesan WA: ganti {nama} dan {linkGrup}; bila tautan grup
+// kosong, paragraf ajakan bawaan ikut dihapus supaya tidak menggantung.
+const terapkanTemplateWa = (template: string, namaAnak: string, linkGrup: string): string => {
+  let t = (template || '').trim() || DEFAULT_WA_PESAN;
+  if (!linkGrup.trim()) t = t.split(PARAGRAF_GRUP_BAWAAN).join('');
+  return t.split('{nama}').join(namaAnak).split('{linkGrup}').join(linkGrup);
 };
 
 // Tautan WA pendaftar (membuka WhatsApp Web) dengan teks sapaan terisi.
-const tautanWaPendaftar = (no: string, namaAnak: string): string =>
-  `https://wa.me/${nomorWaInternasional(no)}?text=${encodeURIComponent(teksSapaPendaftar(namaAnak))}`;
+const tautanWaPendaftar = (no: string, namaAnak: string, s: PesanWaSettings): string =>
+  `https://wa.me/${nomorWaInternasional(no)}?text=${encodeURIComponent(terapkanTemplateWa(s.pesan, namaAnak, s.linkGrup))}`;
 
 // CHANGE: Mengambil password dari Environment Variable (Vercel)
 // Jika di Vercel tidak diset, defaultnya adalah 'admin'
@@ -81,7 +90,7 @@ const ITEMS_PER_PAGE = 10; // Jumlah data per halaman
 
 // --- Views Enum ---
 type ViewState = 'form' | 'login' | 'dashboard';
-type AdminTab = 'data' | 'notification' | 'gelombang'; // Tab di dashboard
+type AdminTab = 'data' | 'notification' | 'gelombang' | 'pesanWa'; // Tab di dashboard
 
 function App() {
   // --- View State ---
@@ -122,6 +131,8 @@ function App() {
 
   // --- Notification State ---
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(INITIAL_NOTIFICATION);
+  const [pesanWa, setPesanWa] = useState<PesanWaSettings>(INITIAL_PESAN_WA);
+  const [isSavingPesanWa, setIsSavingPesanWa] = useState(false);
   const [showUserNotification, setShowUserNotification] = useState(false);
   const [isFormBlocked, setIsFormBlocked] = useState(false);
 
@@ -210,10 +221,11 @@ function App() {
     }
   }, [currentView]);
 
-  // 5. Load Notification Settings + Gelombang dari Server
+  // 5. Load Notification Settings + Gelombang + Pesan WA dari Server
   useEffect(() => {
     fetchNotificationSettings();
     fetchGelombang();
+    fetchPesanWa();
   }, []);
 
   // 6. Show Notification Modal on Form View. Kunci ikut jadwal gelombang;
@@ -325,6 +337,33 @@ function App() {
           setNotificationSettings(parsed);
         } catch (e) {
           console.error("Gagal load notification settings from cache", e);
+        }
+      }
+    }
+  };
+
+  // Fetch Pengaturan Pesan WA dari Neon (/api/pesan-wa). Kosong di server
+  // = pakai teks bawaan (INITIAL_PESAN_WA) supaya tautan WA tetap jalan.
+  const fetchPesanWa = async () => {
+    try {
+      const response = await fetch('/api/pesan-wa');
+      const data = await response.json();
+      if (data.result === 'success' && data.pesanWa) {
+        const s: PesanWaSettings = {
+          pesan: data.pesanWa.pesan || INITIAL_PESAN_WA.pesan,
+          linkGrup: data.pesanWa.linkGrup || INITIAL_PESAN_WA.linkGrup,
+        };
+        setPesanWa(s);
+        localStorage.setItem(PESAN_WA_KEY, JSON.stringify(s));
+      }
+    } catch (error) {
+      console.error("Error fetching pesan WA:", error);
+      const cache = localStorage.getItem(PESAN_WA_KEY);
+      if (cache) {
+        try {
+          setPesanWa(JSON.parse(cache));
+        } catch (e) {
+          console.error("Gagal load pesan WA dari cache", e);
         }
       }
     }
@@ -680,6 +719,29 @@ function App() {
     }
   };
 
+  // --- Pesan WA Handlers ---
+  const savePesanWa = async () => {
+    localStorage.setItem(PESAN_WA_KEY, JSON.stringify(pesanWa));
+    setIsSavingPesanWa(true);
+    try {
+      const response = await fetch('/api/pesan-wa', {
+        method: 'POST',
+        body: JSON.stringify({ pesanWa }),
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await response.json();
+      if (!response.ok || data.result === 'error') {
+        throw new Error(data.error || data.message || "Terjadi kesalahan pada server.");
+      }
+      alert('Pengaturan pesan WA berhasil disimpan ke server!');
+    } catch (error: any) {
+      console.error("Error saving pesan WA:", error);
+      alert(`Gagal menyimpan ke server: ${error.message}. Pengaturan disimpan lokal.`);
+    } finally {
+      setIsSavingPesanWa(false);
+    }
+  };
+
   // --- Gelombang Handlers ---
   const ubahGelombang = (id: number, field: 'nama' | 'tanggalMulai' | 'tanggalAkhir', value: string) => {
     setDaftarGelombang(prev => prev.map(g => g.id === id
@@ -884,6 +946,17 @@ function App() {
             <Layers className="w-4 h-4" />
             Gelombang
           </button>
+          <button
+            onClick={() => setAdminTab('pesanWa')}
+            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm transition-colors border-b-2 -mb-px ${
+              adminTab === 'pesanWa'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <Send className="w-4 h-4" />
+            Pesan WA
+          </button>
         </div>
 
         {/* Tab Content: Data Pendaftar */}
@@ -1086,7 +1159,7 @@ function App() {
                             <td className="px-6 py-4 whitespace-nowrap text-gray-600">{sorotTeks(data.namaIbu || '', searchQuery)}</td>
                             <td className="px-6 py-4 whitespace-nowrap text-green-600 font-medium">
                               {data.noWhatsapp ? (
-                                <a href={tautanWaPendaftar(data.noWhatsapp, data.namaLengkap || '')} target="_blank" rel="noopener noreferrer" className="hover:underline" title="Kirim pesan WA ke pendaftar">
+                                <a href={tautanWaPendaftar(data.noWhatsapp, data.namaLengkap || '', pesanWa)} target="_blank" rel="noopener noreferrer" className="hover:underline" title="Kirim pesan WA ke pendaftar">
                                   {sorotTeks(data.noWhatsapp, searchQuery)}
                                 </a>
                               ) : '-'}
@@ -1364,6 +1437,77 @@ function App() {
                 </>
               )}
             </button>
+          </div>
+        )}
+
+        {adminTab === 'pesanWa' && (
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <h3 className="text-lg font-bold text-gray-800 mb-2 flex items-center gap-2">
+              <Send className="w-5 h-5 text-primary" />
+              Pengaturan Pesan WhatsApp
+            </h3>
+            <p className="text-sm text-gray-500 mb-6">
+              Pesan ini terisi otomatis saat nomor WA pendaftar diklik di tabel.
+              Gunakan <code className="bg-gray-100 px-1 rounded">{'{nama}'}</code> untuk nama anak
+              dan <code className="bg-gray-100 px-1 rounded">{'{linkGrup}'}</code> untuk tautan grup.
+              Kosongkan tautan grup untuk menghilangkan ajakan bergabung.
+            </p>
+
+            <div className="space-y-5">
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Teks Pesan</label>
+                <textarea
+                  value={pesanWa.pesan}
+                  onChange={(e) => setPesanWa(prev => ({ ...prev, pesan: e.target.value }))}
+                  rows={9}
+                  className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none text-sm whitespace-pre-wrap"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Tautan Grup WhatsApp</label>
+                <input
+                  type="text"
+                  value={pesanWa.linkGrup}
+                  onChange={(e) => setPesanWa(prev => ({ ...prev, linkGrup: e.target.value }))}
+                  placeholder="https://chat.whatsapp.com/..."
+                  className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-semibold text-gray-700 mb-2">Pratinjau (nama contoh: Ahmad)</label>
+                <div className="p-4 bg-green-50 border border-green-200 rounded-lg text-sm text-gray-800 whitespace-pre-wrap">
+                  {terapkanTemplateWa(pesanWa.pesan, 'Ahmad', pesanWa.linkGrup)}
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-3">
+                <button
+                  onClick={savePesanWa}
+                  disabled={isSavingPesanWa}
+                  className="flex-1 bg-primary hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-lg shadow-blue-500/30 transition-all flex items-center justify-center gap-2 disabled:opacity-70"
+                >
+                  {isSavingPesanWa ? (
+                    <>
+                      <RefreshCw className="w-5 h-5 animate-spin" />
+                      Menyimpan...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-5 h-5" />
+                      Simpan Pengaturan Pesan WA
+                    </>
+                  )}
+                </button>
+                <button
+                  onClick={() => setPesanWa(INITIAL_PESAN_WA)}
+                  className="px-5 py-3 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors"
+                >
+                  Kembalikan ke Teks Awal
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
