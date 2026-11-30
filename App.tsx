@@ -3,7 +3,7 @@ import {
   User, MapPin, Users, Smartphone, Send, Save,
   Settings, Lock, LogOut, ExternalLink, ArrowLeft, RefreshCw,
   ChevronLeft, ChevronRight, UserCheck, Bell, Database, Eye, EyeOff,
-  Search, X, Layers
+  Search, X, Layers, Trash2, Copy
 } from 'lucide-react';
 import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, PesanWaSettings, getGelombang, Gelombang, DI_LUAR_GELOMBANG, statusJadwalGelombang, terapkanLainnya, validasiLainnya } from './types';
 import {
@@ -128,6 +128,9 @@ function App() {
   const [daftarGelombang, setDaftarGelombang] = useState<Gelombang[]>([]);
   const [isSavingGelombang, setIsSavingGelombang] = useState(false);
   const [hapusGelombang, setHapusGelombang] = useState<Gelombang | null>(null);
+  const [hapusPendaftar, setHapusPendaftar] = useState<SubmittedStudentData | null>(null);
+  const [menghapusPendaftar, setMenghapusPendaftar] = useState(false);
+  const [tampilkanDuplikat, setTampilkanDuplikat] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // --- Notification State ---
@@ -446,6 +449,29 @@ function App() {
       alert("Gagal mengambil data terbaru. Cek koneksi atau coba lagi nanti.");
     } finally {
       setIsLoadingDashboard(false);
+    }
+  };
+
+  // --- Hapus Pendaftar (dashboard) ---
+  // DELETE /api/pendaftar/[id]: Neon + Storage + Sheet/Drive via GAS.
+  // Bila GAS gagal (belum diperbarui), baris tetap hilang dari dashboard
+  // dan pengguna diberi tahu apa yang belum ikut terhapus.
+  const hapusPendaftarSubmit = async () => {
+    if (!hapusPendaftar) return;
+    setMenghapusPendaftar(true);
+    try {
+      const response = await fetch(`/api/pendaftar/${hapusPendaftar.id}`, { method: 'DELETE' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Gagal menghapus pendaftar.');
+      setSubmissions(prev => prev.filter(s => String(s.id) !== String(hapusPendaftar.id)));
+      setHapusPendaftar(null);
+      if (data.gas === 'gagal') {
+        alert(`Pendaftar terhapus dari dashboard, tetapi Sheet/Drive belum ikut terhapus: ${data.gas_error || 'GAS belum diperbarui.'}`);
+      }
+    } catch (e: any) {
+      alert(`Gagal menghapus pendaftar: ${e.message || 'Silakan coba lagi.'}`);
+    } finally {
+      setMenghapusPendaftar(false);
     }
   };
 
@@ -909,6 +935,25 @@ function App() {
       if (currentPage > 1) setCurrentPage(prev => prev - 1);
     };
 
+    // Kelompok duplikat NIK (pindai atas data yang sudah dimuat, tanpa
+    // endpoint baru): NIK sama (trim) yang muncul >1 kali. Di tiap kelompok
+    // baris diurutkan terbaru dulu — yang terbaru disarankan disimpan.
+    const kelompokDuplikat = (() => {
+      const grup = new Map<string, SubmittedStudentData[]>();
+      for (const s of submissions) {
+        const nik = String((s as SubmittedStudentData).nik || '').trim();
+        if (!nik) continue;
+        if (!grup.has(nik)) grup.set(nik, []);
+        grup.get(nik)!.push(s);
+      }
+      return [...grup.entries()]
+        .filter(([, rows]) => rows.length > 1)
+        .map(([nik, rows]) => ({
+          nik,
+          rows: [...rows].sort((a, b) => String(b.tanggalPendaftaran || '').localeCompare(String(a.tanggalPendaftaran || ''))),
+        }));
+    })();
+
     return (
       <>
       <div className="max-w-[95%] mx-auto pt-8 pb-24 md:py-8 animate-fade-in-up">
@@ -997,6 +1042,17 @@ function App() {
                     </button>
                   )}
                 </div>
+                <button
+                  onClick={() => setTampilkanDuplikat(v => !v)}
+                  className="flex items-center justify-center gap-2 text-gray-700 bg-white hover:bg-gray-50 px-4 py-2 rounded-lg border border-gray-300 transition-colors shadow-sm"
+                  title="Pindai NIK yang terdaftar lebih dari satu kali"
+                >
+                  <Copy className="w-4 h-4" />
+                  Cek Duplikat
+                  {kelompokDuplikat.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">{kelompokDuplikat.length}</span>
+                  )}
+                </button>
                 <button
                   onClick={fetchSubmissions}
                   disabled={isLoadingDashboard}
@@ -1092,6 +1148,64 @@ function App() {
               )}
             </div>
 
+            {/* Panel Duplikat NIK */}
+            {tampilkanDuplikat && (
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 md:p-6 mb-6">
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-base font-bold text-gray-800 flex items-center gap-2">
+                    <Copy className="w-5 h-5 text-primary" />
+                    Duplikat NIK ({kelompokDuplikat.length} kelompok)
+                  </h3>
+                  <button
+                    onClick={() => setTampilkanDuplikat(false)}
+                    className="p-1 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100"
+                    title="Tutup panel duplikat"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+                {kelompokDuplikat.length === 0 ? (
+                  <p className="text-sm text-gray-500">Tidak ada NIK yang terdaftar lebih dari satu kali.</p>
+                ) : (
+                  <>
+                    <p className="text-sm text-gray-500 mb-4">Simpan satu baris per kelompok (disarankan yang terbaru), hapus sisanya lewat tombol tempat sampah.</p>
+                    <div className="space-y-4">
+                      {kelompokDuplikat.map((g) => (
+                        <div key={g.nik} className="border border-gray-200 rounded-lg overflow-hidden">
+                          <div className="bg-gray-50 px-4 py-2 text-sm font-semibold text-gray-700">
+                            NIK {g.nik} — {g.rows.length} pendaftar
+                          </div>
+                          <div className="divide-y divide-gray-100">
+                            {g.rows.map((r, i) => (
+                              <div key={r.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                                <div className="min-w-0">
+                                  <p className="text-sm font-medium text-gray-900 truncate">
+                                    {r.namaLengkap || '-'}
+                                    {i === 0 && <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700">Terbaru</span>}
+                                  </p>
+                                  <p className="text-xs text-gray-500">
+                                    {r.tanggalPendaftaran ? String(r.tanggalPendaftaran).split('T')[0] : '-'}
+                                    {r.noWhatsapp ? ` · ${r.noWhatsapp}` : ''}
+                                  </p>
+                                </div>
+                                <button
+                                  onClick={() => setHapusPendaftar(r)}
+                                  className="shrink-0 p-2 text-red-600 hover:text-red-800 hover:bg-red-50 rounded-lg transition-colors"
+                                  title={`Hapus ${r.namaLengkap || 'pendaftar ini'}`}
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
             {/* Table Section */}
             <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden flex flex-col h-full">
               <div className="overflow-x-auto">
@@ -1111,13 +1225,14 @@ function App() {
                       <th className="px-6 py-4 whitespace-nowrap text-center">Foto Siswa</th>
                       <th className="px-6 py-4 whitespace-nowrap text-center">Kartu Keluarga</th>
                       <th className="px-6 py-4 whitespace-nowrap text-center">Akta Kelahiran</th>
+                      <th className="px-6 py-4 whitespace-nowrap text-center">Aksi</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {submissions.length === 0 ? (
                       isLoadingDashboard ? (
                         <tr>
-                          <td colSpan={13} className="px-6 py-12 text-center text-gray-500">
+                          <td colSpan={14} className="px-6 py-12 text-center text-gray-500">
                             <div className="flex justify-center items-center gap-2">
                               <RefreshCw className="w-5 h-5 animate-spin text-primary" /> Mengambil data...
                             </div>
@@ -1125,14 +1240,14 @@ function App() {
                         </tr>
                       ) : (
                         <tr>
-                          <td colSpan={13} className="px-6 py-12 text-center text-gray-400">
+                          <td colSpan={14} className="px-6 py-12 text-center text-gray-400">
                             Belum ada data pendaftaran yang masuk.
                           </td>
                         </tr>
                       )
                     ) : currentItems.length === 0 ? (
                       <tr>
-                        <td colSpan={13} className="px-6 py-12 text-center">
+                        <td colSpan={14} className="px-6 py-12 text-center">
                           <p className="text-gray-500">Tidak ada data yang cocok dengan pencarian</p>
                           <button
                             onClick={resetPencarian}
@@ -1206,6 +1321,15 @@ function App() {
                                   Lihat <ExternalLink className="w-3 h-3" />
                                 </a>
                               ) : <span className="text-gray-400">-</span>}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap text-center">
+                              <button
+                                onClick={() => setHapusPendaftar(data)}
+                                className="p-2 text-red-600 hover:text-red-800 hover:bg-red-50 rounded-lg transition-colors"
+                                title={`Hapus ${data.namaLengkap || 'pendaftar ini'}`}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
                             </td>
                           </tr>
                         );
@@ -1547,6 +1671,36 @@ function App() {
                   className="px-5 py-2.5 text-white bg-red-600 hover:bg-red-700 rounded-lg font-medium shadow-lg transition-all"
                 >
                   Ya, Hapus
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Modal Konfirmasi Hapus Pendaftar */}
+        {hapusPendaftar && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+            <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 animate-fade-in-up">
+              <h3 className="text-xl font-bold text-center text-gray-900 mb-2">Hapus {hapusPendaftar.namaLengkap || 'pendaftar ini'}?</h3>
+              <p className="text-center text-gray-500 mb-6">
+                Data pendaftar dihapus dari dashboard, Sheet "Data Pendaftar", dan file
+                dokumennya di Drive. Tindakan ini tidak bisa dibatalkan.
+              </p>
+              <div className="flex gap-3 justify-center">
+                <button
+                  onClick={() => setHapusPendaftar(null)}
+                  disabled={menghapusPendaftar}
+                  className="px-5 py-2.5 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors disabled:opacity-50"
+                >
+                  Batal
+                </button>
+                <button
+                  onClick={hapusPendaftarSubmit}
+                  disabled={menghapusPendaftar}
+                  className="px-5 py-2.5 text-white bg-red-600 hover:bg-red-700 rounded-lg font-medium shadow-lg transition-all disabled:opacity-50 flex items-center gap-2"
+                >
+                  {menghapusPendaftar && <RefreshCw className="w-4 h-4 animate-spin" />}
+                  {menghapusPendaftar ? 'Menghapus...' : 'Ya, Hapus'}
                 </button>
               </div>
             </div>
