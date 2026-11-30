@@ -941,7 +941,7 @@ function App() {
     const kelompokDuplikat = (() => {
       const grup = new Map<string, SubmittedStudentData[]>();
       for (const s of submissions) {
-        const nik = String((s as SubmittedStudentData).nik || '').trim();
+        const nik = String(s.nik || '').trim();
         if (!nik) continue;
         if (!grup.has(nik)) grup.set(nik, []);
         grup.get(nik)!.push(s);
@@ -949,10 +949,86 @@ function App() {
       return [...grup.entries()]
         .filter(([, rows]) => rows.length > 1)
         .map(([nik, rows]) => ({
-          nik,
+          key: nik,
+          label: `NIK ${nik}`,
           rows: [...rows].sort((a, b) => String(b.tanggalPendaftaran || '').localeCompare(String(a.tanggalPendaftaran || ''))),
         }));
     })();
+
+    // Kemungkinan duplikat: nama + tanggal lahir sama, tapi NIK-nya
+    // BERBEDA (kasus salah ketik NIK di isian pertama, lalu daftar ulang
+    // dengan NIK benar). Kelompok yang NIK-nya sama semua sudah tertangkap
+    // di duplikat NIK, jadi tidak ditampilkan lagi di sini.
+    const kelompokKemungkinan = (() => {
+      const normalNama = (s: string) => String(s || '').toLowerCase().trim().replace(/\s+/g, ' ');
+      const grup = new Map<string, SubmittedStudentData[]>();
+      for (const s of submissions) {
+        const nama = normalNama(s.namaLengkap);
+        const lahir = String(s.tanggalLahir || '').trim();
+        if (!nama || !lahir) continue;
+        const kunci = `${nama}|${lahir}`;
+        if (!grup.has(kunci)) grup.set(kunci, []);
+        grup.get(kunci)!.push(s);
+      }
+      return [...grup.entries()]
+        .filter(([, rows]) => {
+          if (rows.length < 2) return false;
+          const niks = new Set(rows.map(r => String(r.nik || '').trim()).filter(Boolean));
+          return niks.size !== 1; // NIK sama semua = sudah di bagian duplikat NIK
+        })
+        .map(([kunci, rows]) => ({
+          key: kunci,
+          label: `${rows[0].namaLengkap || kunci.split('|')[0]} — lahir ${kunci.split('|')[1]}`,
+          rows: [...rows].sort((a, b) => String(b.tanggalPendaftaran || '').localeCompare(String(a.tanggalPendaftaran || ''))),
+        }));
+    })();
+
+    // Satu bagian panel duplikat: judul + daftar kelompok (tiap baris: nama,
+    // NIK, tanggal daftar, WA, tombol hapus). Dipakai untuk duplikat NIK
+    // (pasti) dan kemungkinan duplikat (nama + tanggal lahir sama).
+    const bagianDuplikat = (judul: string, keterangan: string, kelompok: { key: string; label: string; rows: SubmittedStudentData[] }[]) => (
+      <div className="mb-4 last:mb-0">
+        <h4 className="text-sm font-bold text-gray-800 mb-1">{judul} ({kelompok.length} kelompok)</h4>
+        <p className="text-xs text-gray-500 mb-3">{keterangan}</p>
+        {kelompok.length === 0 ? (
+          <p className="text-sm text-gray-500">Tidak ada.</p>
+        ) : (
+          <div className="space-y-4">
+            {kelompok.map((g) => (
+              <div key={g.key} className="border border-gray-200 rounded-lg overflow-hidden">
+                <div className="bg-gray-50 px-4 py-2 text-sm font-semibold text-gray-700">
+                  {g.label} — {g.rows.length} pendaftar
+                </div>
+                <div className="divide-y divide-gray-100">
+                  {g.rows.map((r, i) => (
+                    <div key={r.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-gray-900 truncate">
+                          {r.namaLengkap || '-'}
+                          {i === 0 && <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700">Terbaru</span>}
+                        </p>
+                        <p className="text-xs text-gray-500">
+                          Daftar {r.tanggalPendaftaran ? String(r.tanggalPendaftaran).split('T')[0] : '-'}
+                          {r.nik ? ` · NIK ${r.nik}` : ''}
+                          {r.noWhatsapp ? ` · ${r.noWhatsapp}` : ''}
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => setHapusPendaftar(r)}
+                        className="shrink-0 p-2 text-red-600 hover:text-red-800 hover:bg-red-50 rounded-lg transition-colors"
+                        title={`Hapus ${r.namaLengkap || 'pendaftar ini'}`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
 
     return (
       <>
@@ -1049,8 +1125,8 @@ function App() {
                 >
                   <Copy className="w-4 h-4" />
                   Cek Duplikat
-                  {kelompokDuplikat.length > 0 && (
-                    <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">{kelompokDuplikat.length}</span>
+                  {kelompokDuplikat.length + kelompokKemungkinan.length > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">{kelompokDuplikat.length + kelompokKemungkinan.length}</span>
                   )}
                 </button>
                 <button
@@ -1148,13 +1224,13 @@ function App() {
               )}
             </div>
 
-            {/* Panel Duplikat NIK */}
+            {/* Panel Duplikat */}
             {tampilkanDuplikat && (
               <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 md:p-6 mb-6">
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="text-base font-bold text-gray-800 flex items-center gap-2">
                     <Copy className="w-5 h-5 text-primary" />
-                    Duplikat NIK ({kelompokDuplikat.length} kelompok)
+                    Duplikat
                   </h3>
                   <button
                     onClick={() => setTampilkanDuplikat(false)}
@@ -1164,45 +1240,9 @@ function App() {
                     <X className="w-5 h-5" />
                   </button>
                 </div>
-                {kelompokDuplikat.length === 0 ? (
-                  <p className="text-sm text-gray-500">Tidak ada NIK yang terdaftar lebih dari satu kali.</p>
-                ) : (
-                  <>
-                    <p className="text-sm text-gray-500 mb-4">Simpan satu baris per kelompok (disarankan yang terbaru), hapus sisanya lewat tombol tempat sampah.</p>
-                    <div className="space-y-4">
-                      {kelompokDuplikat.map((g) => (
-                        <div key={g.nik} className="border border-gray-200 rounded-lg overflow-hidden">
-                          <div className="bg-gray-50 px-4 py-2 text-sm font-semibold text-gray-700">
-                            NIK {g.nik} — {g.rows.length} pendaftar
-                          </div>
-                          <div className="divide-y divide-gray-100">
-                            {g.rows.map((r, i) => (
-                              <div key={r.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                                <div className="min-w-0">
-                                  <p className="text-sm font-medium text-gray-900 truncate">
-                                    {r.namaLengkap || '-'}
-                                    {i === 0 && <span className="ml-2 px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700">Terbaru</span>}
-                                  </p>
-                                  <p className="text-xs text-gray-500">
-                                    {r.tanggalPendaftaran ? String(r.tanggalPendaftaran).split('T')[0] : '-'}
-                                    {r.noWhatsapp ? ` · ${r.noWhatsapp}` : ''}
-                                  </p>
-                                </div>
-                                <button
-                                  onClick={() => setHapusPendaftar(r)}
-                                  className="shrink-0 p-2 text-red-600 hover:text-red-800 hover:bg-red-50 rounded-lg transition-colors"
-                                  title={`Hapus ${r.namaLengkap || 'pendaftar ini'}`}
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </>
-                )}
+                <p className="text-sm text-gray-500 mb-4">Simpan satu baris per kelompok (disarankan yang terbaru), hapus sisanya lewat tombol tempat sampah.</p>
+                {bagianDuplikat('Duplikat NIK', 'NIK sama — pasti duplikat.', kelompokDuplikat)}
+                {bagianDuplikat('Kemungkinan duplikat', 'Nama + tanggal lahir sama, NIK berbeda — periksa NIK-nya sebelum menghapus.', kelompokKemungkinan)}
               </div>
             )}
 
