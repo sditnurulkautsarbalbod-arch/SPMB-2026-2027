@@ -1004,10 +1004,11 @@ function App() {
 
   const renderDashboard = () => {
     // Logic Stats
-    const totalLaki = submissions.filter(s => s.jenisKelamin === 'Laki-laki').length;
-    const totalPerempuan = submissions.filter(s => s.jenisKelamin === 'Perempuan').length;
     const hitungGelombang = (nama: string) =>
       submissions.filter(s => getGelombang(s.tanggalPendaftaran, daftarGelombang) === nama).length;
+    // Rincian per gelombang + jenis kelamin (dipakai tabel ringkasan).
+    const hitungGelombangJenisKelamin = (nama: string, jenisKelamin: string) =>
+      submissions.filter(s => getGelombang(s.tanggalPendaftaran, daftarGelombang) === nama && s.jenisKelamin === jenisKelamin).length;
 
     // Logic Pencarian + Filter Gelombang (client-side, atas data yang sudah dimuat)
     const kataKunci = searchQuery.trim().toLowerCase();
@@ -1293,22 +1294,24 @@ function App() {
                     <td className="px-4 py-3 font-medium text-gray-500">Total Pendaftar</td>
                     <td className="px-4 py-3 text-right text-xl font-bold text-gray-800">{submissions.length}</td>
                   </tr>
-                  <tr className="border-b border-gray-100">
-                    <td className="px-4 py-3 font-medium text-gray-500">Laki-laki</td>
-                    <td className="px-4 py-3 text-right text-xl font-bold text-blue-600">{totalLaki}</td>
-                  </tr>
-                  <tr className="border-b border-gray-100">
-                    <td className="px-4 py-3 font-medium text-gray-500">Perempuan</td>
-                    <td className="px-4 py-3 text-right text-xl font-bold text-pink-600">{totalPerempuan}</td>
-                  </tr>
-                  {/* Baris per Gelombang */}
+                  {/* Per Gelombang: total, lalu rincian Laki-laki / Perempuan */}
                   {daftarGelombang.map((g) => {
                     const w = warnaGelombang(g.nama, daftarGelombang);
                     return (
-                      <tr key={g.id} className="border-b border-gray-100 last:border-b-0">
-                        <td className="px-4 py-3 font-medium text-gray-500">{g.nama}</td>
-                        <td className={`px-4 py-3 text-right text-xl font-bold ${w.kartu}`}>{hitungGelombang(g.nama)}</td>
-                      </tr>
+                      <React.Fragment key={g.id}>
+                        <tr className="border-b border-gray-100">
+                          <td className="px-4 py-3 font-semibold text-gray-700">{g.nama}</td>
+                          <td className={`px-4 py-3 text-right text-xl font-bold ${w.kartu}`}>{hitungGelombang(g.nama)}</td>
+                        </tr>
+                        <tr className="border-b border-gray-100">
+                          <td className="px-4 py-3 pl-8 font-medium text-gray-500">Laki-laki</td>
+                          <td className="px-4 py-3 text-right text-xl font-bold text-blue-600">{hitungGelombangJenisKelamin(g.nama, 'Laki-laki')}</td>
+                        </tr>
+                        <tr className="border-b border-gray-100 last:border-b-0">
+                          <td className="px-4 py-3 pl-8 font-medium text-gray-500">Perempuan</td>
+                          <td className="px-4 py-3 text-right text-xl font-bold text-pink-600">{hitungGelombangJenisKelamin(g.nama, 'Perempuan')}</td>
+                        </tr>
+                      </React.Fragment>
                     );
                   })}
                 </tbody>
