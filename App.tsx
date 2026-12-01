@@ -101,6 +101,9 @@ function App() {
   // --- Form State ---
   const [formData, setFormData] = useState<StudentFormData>(INITIAL_STATE);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // Peringatan NON-blokir: PDF besar (> 2 MB) tidak bisa dikompres,
+  // jadi hanya diingatkan supaya difoto sebagai gambar bila mau cepat.
+  const [peringatanPdf, setPeringatanPdf] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [showSuccess, setShowSuccess] = useState(false);
@@ -272,21 +275,11 @@ function App() {
   }, [currentView, notificationSettings, daftarGelombang]);
 
   // --- Helpers ---
-  const fileToBase64 = (file: File): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.readAsDataURL(file);
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = error => reject(error);
-    });
-  };
 
-  // Batas kirim per file: 1 MB (29 Nov 2026). Foto HP 4-6 MB yang dikirim
-  // mentah sebagai base64 dalam satu POST ke Apps Script membuat payload
-  // ~26 MB: kirim sangat lambat & sering gagal. Kompres di browser dulu.
-  const BATAS_KIRIM_GAMBAR = 512 * 1024; // 500 KB per file — total 4 file
-  // harus di bawah batas body Vercel (~4,5 MB): 4 x 500 KB -> ~2,7 MB base64.
-  // (Dulu 1 MB/file; 4 foto asli -> ~5,3 MB base64 -> 413 dari Vercel.)
+  // Batas kompres gambar: 1 MB per file. Gambar dikompres di browser
+  // supaya unggahan ringan; PDF dilewatkan apa adanya (maks. 10 MB)
+  // karena diunggah langsung ke Storage, bukan lewat body Vercel.
+  const BATAS_KIRIM_GAMBAR = 1024 * 1024; // 1 MB per file
 
   // Kompres gambar via canvas. Foto 1280px, dokumen (KK/akta/bukti) 1600px
   // supaya teks tetap terbaca. PNG dipertahankan di percobaan pertama;
@@ -583,15 +576,7 @@ function App() {
       // VALIDASI TIPE FILE: HARUS GAMBAR ATAU PDF
       if (!file.type.startsWith('image/') && file.type !== 'application/pdf') {
         setErrors(prev => ({ ...prev, [name]: 'File harus berupa gambar atau PDF (JPG, PNG, PDF)' }));
-        e.target.value = ''; // Reset input
-        return;
-      }
-
-      // PDF tidak bisa dikompres — batasi di sini supaya tidak gagal
-      // diam-diam saat kirim (batas body Vercel ~4,5 MB). Gambar boleh
-      // besar, nanti dikompresi saat kirim ke maks. 500 KB.
-      if (file.type === 'application/pdf' && file.size > BATAS_KIRIM_GAMBAR) {
-        setErrors(prev => ({ ...prev, [name]: 'File PDF maksimal 500 KB. Foto dokumennya sebagai gambar (JPG/PNG), atau kompres dulu PDF-nya.' }));
+        setPeringatanPdf(prev => { const n = { ...prev }; delete n[name]; return n; });
         e.target.value = ''; // Reset input
         return;
       }
@@ -599,8 +584,18 @@ function App() {
       // 10MB limit for GAS reliability
       if (file.size > 10 * 1024 * 1024) {
         setErrors(prev => ({ ...prev, [name]: 'Ukuran file maksimal 10MB' }));
+        setPeringatanPdf(prev => { const n = { ...prev }; delete n[name]; return n; });
         e.target.value = ''; 
         return;
+      }
+
+      // PDF besar tidak bisa dikompres di browser — hanya peringatan,
+      // kirim tetap jalan. Di atas 2 MB, sarankan foto sebagai gambar.
+      if (file.type === 'application/pdf' && file.size > 2 * 1024 * 1024) {
+        const mb = (file.size / 1024 / 1024).toFixed(1).replace('.', ',');
+        setPeringatanPdf(prev => ({ ...prev, [name]: `PDF ini ${mb} MB — pengiriman akan lama. Lebih cepat kalau dokumen difoto sebagai gambar (JPG/PNG).` }));
+      } else {
+        setPeringatanPdf(prev => { const n = { ...prev }; delete n[name]; return n; });
       }
       
       // Store file object in ref
@@ -666,48 +661,62 @@ function App() {
     setIsSubmitting(true);
     
     try {
-      // 1. Kompres tiap file dulu (maks. 500 KB per file), baru ubah ke base64.
-      // Tanpa ini, 4 foto HP mentah jadi payload ~26 MB ke Apps Script —
-      // dan di atas ~4,5 MB Vercel menolaknya (413) sebelum API sempat jalan.
-      const processFile = async (file: File, maxDim: number) => {
-        // PDF dilewatkan apa adanya (tidak bisa dikompres) — tapi tetap
-        // tunduk pada cap 500 KB (dicek juga saat lampirkan).
-        if (file.type === 'application/pdf') {
-          if (file.size > BATAS_KIRIM_GAMBAR) {
-            throw new Error(`File ${file.name} (PDF) melebihi 500 KB. Foto dokumennya sebagai gambar (JPG/PNG), atau kompres dulu PDF-nya.`);
-          }
-          return {
-            data: await fileToBase64(file),
-            mimeType: file.type,
-            fileName: file.name
-          };
-        }
+      // 1. Siapkan tiap file: gambar dikompres (maks. 1 MB), PDF
+      // dilewatkan apa adanya (maks. 10 MB — cap input saat lampirkan).
+      // Berkas TIDAK lagi diubah ke base64 di sini.
+      const processFile = async (file: File, maxDim: number): Promise<File> => {
+        if (file.type === 'application/pdf') return file;
         let hasil = await kompresGambar(file, maxDim);
         if (hasil.size > BATAS_KIRIM_GAMBAR) {
           hasil = await kompresGambar(hasil, 1000, 0.6, true);
         }
         if (hasil.size > BATAS_KIRIM_GAMBAR) {
-          throw new Error(`File ${file.name} masih di atas 500 KB setelah dikompresi. Coba foto ulang.`);
+          throw new Error(`File ${file.name} masih di atas 1 MB setelah dikompresi. Coba foto ulang.`);
         }
-        return {
-          data: await fileToBase64(hasil),
-          mimeType: hasil.type,
-          fileName: hasil.name
-        };
+        return hasil;
       };
 
-      const filesPayload: any = {};
-      if (fileInputRefs.current.fileFoto) filesPayload.fileFoto = await processFile(fileInputRefs.current.fileFoto, 1280);
-      if (fileInputRefs.current.fileKK) filesPayload.fileKK = await processFile(fileInputRefs.current.fileKK, 1600);
-      if (fileInputRefs.current.fileAkta) filesPayload.fileAkta = await processFile(fileInputRefs.current.fileAkta, 1600);
-      if (fileInputRefs.current.fileTransfer) filesPayload.fileTransfer = await processFile(fileInputRefs.current.fileTransfer, 1600);
+      const FILE_FIELDS = ['fileFoto', 'fileKK', 'fileAkta', 'fileTransfer'] as const;
+      const fileSiap: Record<string, File> = {};
+      if (fileInputRefs.current.fileFoto) fileSiap.fileFoto = await processFile(fileInputRefs.current.fileFoto, 1280);
+      if (fileInputRefs.current.fileKK) fileSiap.fileKK = await processFile(fileInputRefs.current.fileKK, 1600);
+      if (fileInputRefs.current.fileAkta) fileSiap.fileAkta = await processFile(fileInputRefs.current.fileAkta, 1600);
+      if (fileInputRefs.current.fileTransfer) fileSiap.fileTransfer = await processFile(fileInputRefs.current.fileTransfer, 1600);
 
-      // Pengaman total: 4 file base64 harus di bawah batas body Vercel
-      // (~4,5 MB). Dengan cap 500 KB/file, total mentok ~2,7 MB.
-      const totalBase64 = Object.values(filesPayload).reduce((n: number, f: any) => n + String(f.data || '').length, 0);
-      if (totalBase64 > 3.5 * 1024 * 1024) {
-        throw new Error('Total ukuran 4 file melebihi batas kirim. Coba foto ulang dengan ukuran lebih kecil.');
+      // 2. Unggah langsung ke Neon Storage: minta URL unggah bertanda
+      // dari API, lalu PUT tiap file dari browser (tanpa lewat body
+      // Vercel yang dibatasi ~4,5 MB). Baru setelah itu kirim datanya.
+      const presignRes = await fetch('/api/daftar', {
+        method: 'POST',
+        body: JSON.stringify({
+          aksi: 'presign',
+          files: FILE_FIELDS.map((f) => ({
+            field: f,
+            mime: fileSiap[f].type,
+            name: fileSiap[f].name,
+            size: fileSiap[f].size,
+          })),
+        }),
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const presignText = await presignRes.text();
+      let presignData: any = null;
+      try { presignData = JSON.parse(presignText); } catch { /* bukan JSON */ }
+      if (!presignRes.ok || !presignData || presignData.result !== 'success') {
+        throw new Error((presignData && (presignData.error || presignData.message)) || 'Gagal menyiapkan unggahan.');
       }
+      const s3Keys: Record<string, string> = {};
+      const fileNames: Record<string, string> = {};
+      await Promise.all(FILE_FIELDS.map(async (f) => {
+        const up = await fetch(presignData.unggah[f].url, {
+          method: 'PUT',
+          body: fileSiap[f],
+          headers: { 'Content-Type': fileSiap[f].type },
+        });
+        if (!up.ok) throw new Error(`Gagal mengunggah ${fileSiap[f].name}. Periksa koneksi lalu coba lagi.`);
+        s3Keys[f] = presignData.unggah[f].key;
+        fileNames[f] = fileSiap[f].name;
+      }));
 
       // Helper: Format Date YYYY-MM-DD -> DD-MM-YYYY
       const formatDate = (dateString: string) => {
@@ -719,7 +728,7 @@ function App() {
         return dateString;
       };
 
-      // 2. Prepare Payload — "Lainnya" diganti teks ketikan sebelum dikirim
+      // 3. Prepare Payload — "Lainnya" diganti teks ketikan sebelum dikirim
       const dataKirim = terapkanLainnya(formData);
       const submissionId = Date.now();
       const payload = {
@@ -730,12 +739,13 @@ function App() {
         tanggalLahirIbu: formatDate(dataKirim.tanggalLahirIbu),
         tanggalLahirWali: formatDate(dataKirim.tanggalLahirWali),
         id: submissionId,
-        files: filesPayload
+        s3Keys,
+        fileNames,
       };
 
-      console.log("Sending payload...", payload); // Debugging
+      console.log("Sending payload..."); // Debugging (tanpa isi file)
 
-      // 3. Kirim ke API Neon (simpan dulu, lalu API yang meneruskan ke GAS)
+      // 4. Kirim ke API Neon (simpan dulu, lalu API yang meneruskan ke GAS)
       const response = await fetch('/api/daftar', {
         method: 'POST',
         body: JSON.stringify(payload),
@@ -770,6 +780,7 @@ function App() {
       localStorage.removeItem(STORAGE_KEY);
       setFormData(INITIAL_STATE);
       fileInputRefs.current = { fileFoto: null, fileKK: null, fileAkta: null, fileTransfer: null };
+      setPeringatanPdf({});
       setFormKey(prev => prev + 1); 
 
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2428,6 +2439,7 @@ function App() {
               accept="image/*,.pdf,application/pdf"
               helperText="File Gambar (PDF/JPG/PNG), latar belakang merah/biru."
               error={errors.fileFoto}
+              warning={peringatanPdf.fileFoto}
             />
             <FileInputField 
               label="Kartu Keluarga (KK)" 
@@ -2437,6 +2449,7 @@ function App() {
               accept="image/*,.pdf,application/pdf"
               helperText="File Gambar (PDF/JPG/PNG). Pastikan teks di file terbaca dengan jelas."
               error={errors.fileKK}
+              warning={peringatanPdf.fileKK}
             />
             <FileInputField 
               label="Akta Kelahiran" 
@@ -2446,6 +2459,7 @@ function App() {
               accept="image/*,.pdf,application/pdf"
               helperText="File Gambar (PDF/JPG/PNG). Pastikan teks di file terbaca dengan jelas."
               error={errors.fileAkta}
+              warning={peringatanPdf.fileAkta}
             />
             <FileInputField 
               label="Bukti Transfer Pendaftaran" 
@@ -2455,6 +2469,7 @@ function App() {
               accept="image/*,.pdf,application/pdf"
               helperText="File Gambar (PDF/JPG/PNG). Pastikan teks di file terbaca dengan jelas."
               error={errors.fileTransfer}
+              warning={peringatanPdf.fileTransfer}
             />
           </FormSection>
 
