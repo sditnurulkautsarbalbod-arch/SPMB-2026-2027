@@ -9,14 +9,17 @@ import {
   PutObjectCommand,
   GetObjectCommand,
   DeleteObjectsCommand,
+  HeadObjectCommand,
+  PutBucketCorsCommand,
 } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { randomUUID } from 'crypto';
 
 const MAX_GAMBAR = 4;
-const MAX_UKURAN_BAYTES = 2 * 1024 * 1024; // 2 MB per gambar (frontend kompres ke maks 500 KB)
-const MAX_UKURAN_PDF_BAYTES = 10 * 1024 * 1024; // 10 MB per PDF — batas server;
-// frontend menolak PDF di atas 500 KB saat lampirkan (batas body Vercel
-// ~4,5 MB), jadi cap ini praktis tidak pernah tercapai lewat form.
+const MAX_UKURAN_BAYTES = 2 * 1024 * 1024; // 2 MB per gambar (frontend kompres ke maks 1 MB)
+const MAX_UKURAN_PDF_BAYTES = 10 * 1024 * 1024; // 10 MB per PDF — berkas
+// diunggah langsung browser -> Storage (tanpa lewat body Vercel), jadi
+// cap ini yang berlaku; frontend menolak PDF di atas 10 MB saat lampirkan.
 const MIME_DIIZINKAN = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
 
 export function s3Siap() {
@@ -60,6 +63,72 @@ export function decodeGambar(g) {
   return { buf, mime, ext };
 }
 
+// URL unggah langsung (presigned PUT) — browser mengunggah sendiri ke
+// Neon Storage tanpa lewat body Vercel (yang dibatasi ~4,5 MB). Berlaku
+// 15 menit; browser mengunggah segera setelah menerima URL.
+export async function buatPresignedPut(mime, ext, detik = 900) {
+  const s3 = s3Client();
+  const key = `spmb/${randomUUID()}.${ext}`;
+  const url = await getSignedUrl(
+    s3,
+    new PutObjectCommand({ Bucket: bucket(), Key: key, ContentType: mime }),
+    { expiresIn: detik }
+  );
+  return { key, url };
+}
+
+// URL baca bertanda (presigned GET) — GAS mengunduh berkas dari Storage
+// untuk diunggah ke Drive. Berlaku 1 jam, cukup untuk satu kiriman.
+export async function buatPresignedGet(key, detik = 3600) {
+  const s3 = s3Client();
+  return getSignedUrl(
+    s3,
+    new GetObjectCommand({ Bucket: bucket(), Key: key }),
+    { expiresIn: detik }
+  );
+}
+
+// Periksa satu object key: ada + mime + ukuran sesuai batas. Key harus
+// di bawah prefix spmb/ (jangan percaya key dari klien begitu saja).
+export async function periksaKey(key) {
+  if (!String(key || '').startsWith('spmb/')) {
+    throw new Error('Berkas belum terunggah. Coba kirim ulang.');
+  }
+  const s3 = s3Client();
+  let head;
+  try {
+    head = await s3.send(new HeadObjectCommand({ Bucket: bucket(), Key: key }));
+  } catch {
+    throw new Error('Berkas belum terunggah. Coba kirim ulang.');
+  }
+  const mime = String(head.ContentType || '');
+  const ext = MIME_DIIZINKAN[mime];
+  if (!ext) throw new Error('Format berkas harus JPG, PNG, WebP, atau PDF.');
+  const batas = mime === 'application/pdf' ? MAX_UKURAN_PDF_BAYTES : MAX_UKURAN_BAYTES;
+  if (!head.ContentLength || head.ContentLength > batas) {
+    throw new Error(mime === 'application/pdf' ? 'Tiap PDF maksimal 10 MB.' : 'Tiap gambar maksimal 2 MB.');
+  }
+  return { mime, ext, size: head.ContentLength };
+}
+
+// Atur CORS bucket: izinkan PUT langsung dari formulir (asal Vercel).
+// Idempotent — aman dipanggil tiap presign (best-effort).
+export async function aturCorsFormulir() {
+  const s3 = s3Client();
+  await s3.send(new PutBucketCorsCommand({
+    Bucket: bucket(),
+    CORSConfiguration: {
+      CORSRules: [{
+        AllowedOrigins: ['https://spmb-nk.vercel.app'],
+        AllowedMethods: ['PUT', 'GET', 'HEAD'],
+        AllowedHeaders: ['*'],
+        ExposeHeaders: ['ETag'],
+        MaxAgeSeconds: 3000,
+      }],
+    },
+  }));
+}
+
 // Unggah satu berkas, kembalikan object key.
 export async function uploadGambar(buf, mime, ext) {
   const s3 = s3Client();
@@ -97,6 +166,10 @@ export function mimeDariExt(ext) {
     if (e === ext) return mime;
   }
   return 'image/jpeg';
+}
+
+export function extDariMime(mime) {
+  return MIME_DIIZINKAN[String(mime || '')] || '';
 }
 
 export { MAX_GAMBAR };
