@@ -38,6 +38,18 @@ export async function hapusDariGas(id, links) {
   return data;
 }
 
+// Hapus SEMUA pendaftar dari Sheet + Drive via GAS (aksi 'hapusSemua').
+// GAS baru mengembalikan {result:'success', hapusSemua:true, barisDihapus, fileDihapus};
+// GAS lama (belum diperbarui) kini menolak aksi tak dikenal — pemanggil
+// membedakan lewat field 'hapusSemua'.
+export async function hapusSemuaDariGas() {
+  const data = await teruskanKeGas({ action: 'hapusSemua' });
+  if (!data || data.hapusSemua !== true) {
+    throw new Error('GAS belum diperbarui (aksi hapus semua belum tersedia).');
+  }
+  return data;
+}
+
 // Ambil link Drive satu pendaftar dari GAS (doGet) berdasarkan id.
 // GAS doPost tidak mengembalikan link, jadi ini cara mengambilnya.
 // Kembalikan {linkFoto, linkKK, linkAkta, linkTransfer} atau null bila
