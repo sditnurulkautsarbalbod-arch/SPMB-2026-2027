@@ -1,3 +1,5 @@
+import { TEKS_DEFAULT, terapkanTemplateJadwal } from './api/lib/teks.js';
+
 export interface StudentFormData {
   // Data Siswa
   namaLengkap: string;
@@ -205,8 +207,9 @@ export const formatTanggalID = (iso: string): string => {
 
 // Status kunci pendaftaran mengikuti jadwal gelombang. Daftar kosong =
 // terbuka (fallback, sama seperti klasifikasi). Pesan otomatis dipakai
-// modal + overlay saat form terkunci.
-export const statusJadwalGelombang = (waves: Gelombang[], hariIni: string): { terbuka: boolean; pesan: string } => {
+// modal + overlay saat form terkunci. Teksnya bisa diubah admin (tab
+// "Notifikasi"); bila tidak ada simpanan, pakai teks bawaan.
+export const statusJadwalGelombang = (waves: Gelombang[], hariIni: string, templateBuka: string = TEKS_DEFAULT.jadwal_buka, teksTutup: string = TEKS_DEFAULT.jadwal_tutup): { terbuka: boolean; pesan: string } => {
   const daftar = Array.isArray(waves) ? waves : [];
   if (daftar.length === 0) return { terbuka: true, pesan: '' };
   for (const w of daftar) {
@@ -218,9 +221,9 @@ export const statusJadwalGelombang = (waves: Gelombang[], hariIni: string): { te
     .filter((w) => w.tanggalMulai && w.tanggalMulai > hariIni)
     .sort((a, b) => (a.tanggalMulai! < b.tanggalMulai! ? -1 : 1))[0];
   if (berikutnya) {
-    return { terbuka: false, pesan: `Pendaftaran ${berikutnya.nama} dibuka ${formatTanggalID(berikutnya.tanggalMulai)}.` };
+    return { terbuka: false, pesan: terapkanTemplateJadwal(templateBuka, berikutnya.nama, formatTanggalID(berikutnya.tanggalMulai)) };
   }
-  return { terbuka: false, pesan: 'Pendaftaran sudah ditutup.' };
+  return { terbuka: false, pesan: teksTutup };
 };
 
 // Opsi "Lainnya" dengan ketik sendiri (30 Nov 2026). Pasangan field dropdown
