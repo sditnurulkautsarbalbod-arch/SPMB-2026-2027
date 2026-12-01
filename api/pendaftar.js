@@ -1,34 +1,75 @@
 // GET /api/pendaftar — daftar pendaftar dari Neon, terbaru dulu.
 // Bentuk JSON sama seperti doGet GAS supaya dashboard tidak berubah.
 // Tambahan: ?format=xlsx mengunduh seluruh pendaftar sebagai berkas
-// Excel (.xlsx) — kolomnya mengikuti tabel dashboard, dari
-// Nama Lengkap sampai Email (kolom berkas & Aksi tidak ikut).
+// Excel (.xlsx) — 42 kolom mengikuti URUTAN FORMULIR, dari
+// Nama Lengkap sampai Email (4 berkas upload tidak ikut, karena itu
+// file, bukan field). Dibangun dari baris DB mentah, bukan dari
+// barisKeDashboard (peta dashboard hanya memuat sebagian field).
 import { getSql, ensureTablesOnce, resetTablesReady } from './lib/db.js';
 import { barisKeDashboard } from './lib/map.js';
 import * as XLSX from 'xlsx';
 
-// Kolom Excel, urut seperti tabel dashboard (Nama Lengkap s.d. Email).
+// Kolom Excel: [kolom DB, label header, lebar].
+// Urut seperti formulir: Data Calon Siswa, Alamat & Tempat Tinggal,
+// Data Orang Tua (Ayah, Ibu), Data Wali, Kontak. Label "Pendidikan
+// Terakhir" diberi akhiran Ayah/Ibu/Wali supaya header tidak ganda;
+// isian "Lainnya" sudah menyatu ke field utamanya saat submit.
 export const KOLOM_EXCEL = [
-  ['namaLengkap', 'Nama Lengkap'],
-  ['jenisKelamin', 'Jenis Kelamin'],
-  ['namaAyah', 'Nama Ayah'],
-  ['namaIbu', 'Nama Ibu'],
-  ['noWhatsapp', 'Whatsapp'],
-  ['email', 'Email'],
+  ['nama_lengkap', 'Nama Lengkap', 30],
+  ['jenis_kelamin', 'Jenis Kelamin', 13],
+  ['nik', 'NIK', 18],
+  ['no_kk', 'Nomor KK', 18],
+  ['tempat_lahir', 'Tempat Lahir', 18],
+  ['tanggal_lahir', 'Tanggal Lahir', 13],
+  ['nisn', 'NISN', 12],
+  ['asal_sekolah', 'Asal Sekolah (TK/RA)', 22],
+  ['alamat_asal_sekolah', 'Alamat Asal Sekolah', 28],
+  ['anak_keberapa', 'Anak Keberapa', 13],
+  ['jumlah_saudara', 'Jumlah Saudara', 13],
+  ['tinggi_badan', 'Tinggi Badan (cm)', 13],
+  ['berat_badan', 'Berat Badan (kg)', 13],
+  ['riwayat_penyakit', 'Riwayat Penyakit', 22],
+  ['kelainan_jasmani', 'Kelainan Jasmani', 22],
+  ['alamat_jalan', 'Alamat Jalan', 30],
+  ['desa_kelurahan', 'Desa / Kelurahan', 20],
+  ['kecamatan', 'Kecamatan', 18],
+  ['rt_rw', 'RT / RW', 11],
+  ['tempat_tinggal', 'Tempat Tinggal', 18],
+  ['moda_transportasi', 'Moda Transportasi', 18],
+  ['jarak_sekolah', 'Jarak Rumah ke SD IT Nurul Kautsar (km)', 16],
+  ['nama_ayah', 'Nama Ayah', 25],
+  ['nik_ayah', 'NIK Ayah', 18],
+  ['tanggal_lahir_ayah', 'Tanggal Lahir Ayah', 13],
+  ['pendidikan_ayah', 'Pendidikan Terakhir Ayah', 20],
+  ['pekerjaan_ayah', 'Pekerjaan Ayah', 20],
+  ['penghasilan_ayah', 'Penghasilan Ayah', 20],
+  ['nama_ibu', 'Nama Ibu', 25],
+  ['nik_ibu', 'NIK Ibu', 18],
+  ['tanggal_lahir_ibu', 'Tanggal Lahir Ibu', 13],
+  ['pendidikan_ibu', 'Pendidikan Terakhir Ibu', 20],
+  ['pekerjaan_ibu', 'Pekerjaan Ibu', 20],
+  ['penghasilan_ibu', 'Penghasilan Ibu', 20],
+  ['nama_wali', 'Nama Wali', 25],
+  ['nik_wali', 'NIK Wali', 18],
+  ['tanggal_lahir_wali', 'Tanggal Lahir Wali', 13],
+  ['pendidikan_wali', 'Pendidikan Terakhir Wali', 20],
+  ['pekerjaan_wali', 'Pekerjaan Wali', 20],
+  ['penghasilan_wali', 'Penghasilan Wali', 20],
+  ['no_whatsapp', 'Nomor Whatsapp', 16],
+  ['email', 'Email', 30],
 ];
 
-// Baris dashboard -> workbook .xlsx (murni, bisa diuji tanpa DB).
-// Nomor WA tetap teks (bukan angka) supaya angka 0 di depan tidak hilang.
-export function buatWorkbookPendaftar(barisDashboard) {
-  const data = barisDashboard.map((r) => {
+// Baris DB mentah -> workbook .xlsx (murni, bisa diuji tanpa DB).
+// Semua nilai disimpan sebagai teks di DB, jadi nomor WA/NIK/NISN
+// tetap teks (angka 0 di depan tidak hilang).
+export function buatWorkbookPendaftar(barisDb) {
+  const data = barisDb.map((r) => {
     const o = {};
-    for (const [k, label] of KOLOM_EXCEL) o[label] = r[k] ?? '';
+    for (const [kol, label] of KOLOM_EXCEL) o[label] = r[kol] ?? '';
     return o;
   });
   const ws = XLSX.utils.json_to_sheet(data, { header: KOLOM_EXCEL.map(([, l]) => l) });
-  ws['!cols'] = [
-    { wch: 30 }, { wch: 13 }, { wch: 25 }, { wch: 25 }, { wch: 16 }, { wch: 30 },
-  ];
+  ws['!cols'] = KOLOM_EXCEL.map(([, , w]) => ({ wch: w }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Pendaftar');
   return wb;
@@ -47,10 +88,9 @@ export default async (req, res) => {
     }
     await ensureTablesOnce(sql);
     const rows = await sql`SELECT * FROM pendaftar ORDER BY created_at DESC, id DESC`;
-    const data = rows.map(barisKeDashboard);
 
     if (req.query.format === 'xlsx') {
-      const wb = buatWorkbookPendaftar(data);
+      const wb = buatWorkbookPendaftar(rows);
       const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
       const tanggal = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Makassar' });
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
@@ -58,7 +98,7 @@ export default async (req, res) => {
       return res.status(200).send(buf);
     }
 
-    return res.status(200).json(data);
+    return res.status(200).json(rows.map(barisKeDashboard));
   } catch (e) {
     if (e && e.code === '42P01') resetTablesReady();
     console.error(e);
