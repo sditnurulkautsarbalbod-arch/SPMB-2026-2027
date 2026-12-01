@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   User, MapPin, Users, Smartphone, Send, Save,
   Settings, Lock, LogOut, ExternalLink, ArrowLeft, RefreshCw,
-  ChevronLeft, ChevronRight, UserCheck, Bell, Database, Eye, EyeOff,
+  ChevronLeft, ChevronRight, Bell, Database, Eye, EyeOff,
   Search, X, Layers, Trash2, Copy, Download
 } from 'lucide-react';
 import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, PesanWaSettings, getGelombang, Gelombang, DI_LUAR_GELOMBANG, statusJadwalGelombang, terapkanLainnya, validasiLainnya } from './types';
@@ -1215,6 +1215,8 @@ function App() {
                     </button>
                   )}
                 </div>
+                {/* Tombol aksi sebaris (di mobile pun horizontal) */}
+                <div className="flex gap-2">
                 <button
                   onClick={() => {
                     if (tampilkanDuplikat) { setTampilkanDuplikat(false); return; }
@@ -1224,7 +1226,7 @@ function App() {
                     setTimeout(() => { setTampilkanDuplikat(true); setMemeriksaDuplikat(false); }, 350);
                   }}
                   disabled={memeriksaDuplikat}
-                  className="flex items-center justify-center gap-2 text-gray-700 bg-white hover:bg-gray-50 px-4 py-2 rounded-lg border border-gray-300 transition-colors shadow-sm disabled:opacity-50"
+                  className="flex flex-1 md:flex-none items-center justify-center gap-2 whitespace-nowrap text-gray-700 bg-white hover:bg-gray-50 px-3 md:px-4 py-2 rounded-lg border border-gray-300 transition-colors shadow-sm disabled:opacity-50"
                   title="Pindai NIK yang terdaftar lebih dari satu kali"
                 >
                   {memeriksaDuplikat ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Copy className="w-4 h-4" />}
@@ -1236,7 +1238,7 @@ function App() {
                 <button
                   onClick={fetchSubmissions}
                   disabled={isLoadingDashboard}
-                  className="flex items-center justify-center gap-2 text-white bg-primary hover:bg-blue-700 px-4 py-2 rounded-lg transition-colors disabled:opacity-50 shadow-sm"
+                  className="flex flex-1 md:flex-none items-center justify-center gap-2 whitespace-nowrap text-white bg-primary hover:bg-blue-700 px-3 md:px-4 py-2 rounded-lg transition-colors disabled:opacity-50 shadow-sm"
                 >
                   <RefreshCw className={`w-4 h-4 ${isLoadingDashboard ? 'animate-spin' : ''}`} />
                   Refresh Data
@@ -1244,12 +1246,13 @@ function App() {
                 <a
                   href="/api/pendaftar?format=xlsx"
                   download
-                  className="flex items-center justify-center gap-2 text-white bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg transition-colors shadow-sm"
+                  className="flex shrink-0 items-center justify-center gap-2 whitespace-nowrap text-white bg-green-600 hover:bg-green-700 px-3 md:px-4 py-2 rounded-lg transition-colors shadow-sm"
                   title="Unduh data pendaftar (Excel)"
                 >
                   <Download className="w-4 h-4" />
                   <span className="hidden sm:inline">Unduh Excel</span>
                 </a>
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {['semua', ...daftarGelombang.map(g => g.nama)].map((f) => (
@@ -1272,57 +1275,34 @@ function App() {
               </div>
             </div>
 
-            {/* Stats Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-8">
-              {/* Card Total */}
-              <div className="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-500">Total Pendaftar</p>
-                  <p className="text-2xl md:text-3xl font-bold text-gray-800 mt-1">{submissions.length}</p>
-                </div>
-                <div className="p-3 bg-indigo-50 rounded-full">
-                  <Users className="w-6 h-6 text-indigo-600" />
-                </div>
-              </div>
-
-              {/* Card Laki-laki */}
-              <div className="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-500">Laki-laki</p>
-                  <p className="text-2xl md:text-3xl font-bold text-blue-600 mt-1">{totalLaki}</p>
-                </div>
-                <div className="p-3 bg-blue-50 rounded-full">
-                  <UserCheck className="w-6 h-6 text-blue-600" />
-                </div>
-              </div>
-
-              {/* Card Perempuan */}
-              <div className="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-gray-500">Perempuan</p>
-                  <p className="text-2xl md:text-3xl font-bold text-pink-600 mt-1">{totalPerempuan}</p>
-                </div>
-                <div className="p-3 bg-pink-50 rounded-full">
-                  <UserCheck className="w-6 h-6 text-pink-600" />
-                </div>
-              </div>
-
-              {/* Kartu per Gelombang */}
-              {daftarGelombang.map((g, i) => {
-                const w = warnaGelombang(g.nama, daftarGelombang);
-                return (
-                  <div key={g.id} className="bg-white p-4 md:p-6 rounded-xl shadow-sm border border-gray-200 flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-medium text-gray-500">{g.nama}</p>
-                      <p className={`text-2xl md:text-3xl font-bold ${w.kartu} mt-1`}>{hitungGelombang(g.nama)}</p>
-                    </div>
-                    <div className={`p-3 ${w.ikon} rounded-full`}>
-                      <span className={`${w.badge} font-bold text-sm`}>G{i + 1}</span>
-                    </div>
-                  </div>
-                );
-              })}
-
+            {/* Tabel Ringkasan */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mb-8">
+              <table className="w-full text-sm">
+                <tbody>
+                  <tr className="border-b border-gray-100">
+                    <td className="px-4 py-3 font-medium text-gray-500">Total Pendaftar</td>
+                    <td className="px-4 py-3 text-right text-xl font-bold text-gray-800">{submissions.length}</td>
+                  </tr>
+                  <tr className="border-b border-gray-100">
+                    <td className="px-4 py-3 font-medium text-gray-500">Laki-laki</td>
+                    <td className="px-4 py-3 text-right text-xl font-bold text-blue-600">{totalLaki}</td>
+                  </tr>
+                  <tr className="border-b border-gray-100">
+                    <td className="px-4 py-3 font-medium text-gray-500">Perempuan</td>
+                    <td className="px-4 py-3 text-right text-xl font-bold text-pink-600">{totalPerempuan}</td>
+                  </tr>
+                  {/* Baris per Gelombang */}
+                  {daftarGelombang.map((g) => {
+                    const w = warnaGelombang(g.nama, daftarGelombang);
+                    return (
+                      <tr key={g.id} className="border-b border-gray-100 last:border-b-0">
+                        <td className="px-4 py-3 font-medium text-gray-500">{g.nama}</td>
+                        <td className={`px-4 py-3 text-right text-xl font-bold ${w.kartu}`}>{hitungGelombang(g.nama)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
 
             {/* Panel Duplikat */}
