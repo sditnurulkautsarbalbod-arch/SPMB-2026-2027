@@ -284,7 +284,9 @@ function App() {
   // Batas kirim per file: 1 MB (29 Nov 2026). Foto HP 4-6 MB yang dikirim
   // mentah sebagai base64 dalam satu POST ke Apps Script membuat payload
   // ~26 MB: kirim sangat lambat & sering gagal. Kompres di browser dulu.
-  const BATAS_KIRIM_GAMBAR = 1024 * 1024; // 1 MB
+  const BATAS_KIRIM_GAMBAR = 512 * 1024; // 500 KB per file — total 4 file
+  // harus di bawah batas body Vercel (~4,5 MB): 4 x 500 KB -> ~2,7 MB base64.
+  // (Dulu 1 MB/file; 4 foto asli -> ~5,3 MB base64 -> 413 dari Vercel.)
 
   // Kompres gambar via canvas. Foto 1280px, dokumen (KK/akta/bukti) 1600px
   // supaya teks tetap terbaca. PNG dipertahankan di percobaan pertama;
@@ -585,6 +587,15 @@ function App() {
         return;
       }
 
+      // PDF tidak bisa dikompres — batasi di sini supaya tidak gagal
+      // diam-diam saat kirim (batas body Vercel ~4,5 MB). Gambar boleh
+      // besar, nanti dikompresi saat kirim ke maks. 500 KB.
+      if (file.type === 'application/pdf' && file.size > BATAS_KIRIM_GAMBAR) {
+        setErrors(prev => ({ ...prev, [name]: 'File PDF maksimal 500 KB. Foto dokumennya sebagai gambar (JPG/PNG), atau kompres dulu PDF-nya.' }));
+        e.target.value = ''; // Reset input
+        return;
+      }
+
       // 10MB limit for GAS reliability
       if (file.size > 10 * 1024 * 1024) {
         setErrors(prev => ({ ...prev, [name]: 'Ukuran file maksimal 10MB' }));
@@ -655,12 +666,16 @@ function App() {
     setIsSubmitting(true);
     
     try {
-      // 1. Kompres tiap file dulu (maks. 1 MB per file), baru ubah ke base64.
-      // Tanpa ini, 4 foto HP mentah jadi payload ~26 MB ke Apps Script.
+      // 1. Kompres tiap file dulu (maks. 500 KB per file), baru ubah ke base64.
+      // Tanpa ini, 4 foto HP mentah jadi payload ~26 MB ke Apps Script —
+      // dan di atas ~4,5 MB Vercel menolaknya (413) sebelum API sempat jalan.
       const processFile = async (file: File, maxDim: number) => {
-        // PDF dilewatkan apa adanya (cap 1 MB hanya untuk gambar; PDF
-        // tetap tunduk pada cap input 10 MB di handleFileChange).
+        // PDF dilewatkan apa adanya (tidak bisa dikompres) — tapi tetap
+        // tunduk pada cap 500 KB (dicek juga saat lampirkan).
         if (file.type === 'application/pdf') {
+          if (file.size > BATAS_KIRIM_GAMBAR) {
+            throw new Error(`File ${file.name} (PDF) melebihi 500 KB. Foto dokumennya sebagai gambar (JPG/PNG), atau kompres dulu PDF-nya.`);
+          }
           return {
             data: await fileToBase64(file),
             mimeType: file.type,
@@ -672,7 +687,7 @@ function App() {
           hasil = await kompresGambar(hasil, 1000, 0.6, true);
         }
         if (hasil.size > BATAS_KIRIM_GAMBAR) {
-          throw new Error(`File ${file.name} masih di atas 1 MB setelah dikompresi. Coba foto ulang.`);
+          throw new Error(`File ${file.name} masih di atas 500 KB setelah dikompresi. Coba foto ulang.`);
         }
         return {
           data: await fileToBase64(hasil),
@@ -686,6 +701,13 @@ function App() {
       if (fileInputRefs.current.fileKK) filesPayload.fileKK = await processFile(fileInputRefs.current.fileKK, 1600);
       if (fileInputRefs.current.fileAkta) filesPayload.fileAkta = await processFile(fileInputRefs.current.fileAkta, 1600);
       if (fileInputRefs.current.fileTransfer) filesPayload.fileTransfer = await processFile(fileInputRefs.current.fileTransfer, 1600);
+
+      // Pengaman total: 4 file base64 harus di bawah batas body Vercel
+      // (~4,5 MB). Dengan cap 500 KB/file, total mentok ~2,7 MB.
+      const totalBase64 = Object.values(filesPayload).reduce((n: number, f: any) => n + String(f.data || '').length, 0);
+      if (totalBase64 > 3.5 * 1024 * 1024) {
+        throw new Error('Total ukuran 4 file melebihi batas kirim. Coba foto ulang dengan ukuran lebih kecil.');
+      }
 
       // Helper: Format Date YYYY-MM-DD -> DD-MM-YYYY
       const formatDate = (dateString: string) => {
