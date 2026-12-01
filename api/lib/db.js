@@ -111,6 +111,13 @@ async function ensureTables(sql) {
   // diatur dari tab "Pesan WA" di dashboard (endpoint /api/pesan-wa).
   await sql`ALTER TABLE pengaturan ADD COLUMN IF NOT EXISTS wa_pesan TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE pengaturan ADD COLUMN IF NOT EXISTS wa_link_grup TEXT NOT NULL DEFAULT ''`;
+  // Teks notifikasi pendaftar yang bisa diatur admin — kunci jadwal,
+  // kotak WAJIB DIBACA!, modal sukses (endpoint /api/teks-notifikasi).
+  // Satu baris per teks (kunci + isi); kosong = teks bawaan di kode.
+  await sql`CREATE TABLE IF NOT EXISTS teks_notifikasi (
+    kunci TEXT PRIMARY KEY,
+    isi TEXT NOT NULL DEFAULT ''
+  )`;
 }
 
 // INSERT satu baris pendaftar. Nama kolom berasal dari FIELD_MAP
