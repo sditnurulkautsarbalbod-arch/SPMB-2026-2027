@@ -7,6 +7,8 @@
 // barisKeDashboard (peta dashboard hanya memuat sebagian field).
 import { getSql, ensureTablesOnce, resetTablesReady } from './lib/db.js';
 import { barisKeDashboard } from './lib/map.js';
+import { hapusSemuaDariGas } from './lib/gas.js';
+import { hapusGambar } from './lib/s3.js';
 import * as XLSX from 'xlsx';
 
 // Kolom Excel: [kolom DB, label header, lebar].
@@ -77,6 +79,7 @@ export function buatWorkbookPendaftar(barisDb) {
 
 export default async (req, res) => {
   try {
+    if (req.method === 'DELETE') return hapusSemuaPendaftar(req, res);
     if (req.method !== 'GET') {
       return res.status(405).json({ error: 'Method tidak diizinkan.' });
     }
@@ -105,3 +108,63 @@ export default async (req, res) => {
     return res.status(500).json({ error: 'Terjadi kesalahan server.' });
   }
 };
+
+// DELETE /api/pendaftar — hapus SEMUA pendaftar dari Neon, Storage,
+// lalu Sheet + Drive via GAS (aksi 'hapusSemua').
+//
+// Kata sandi admin diverifikasi SERVER-SIDE (bukan hanya di browser):
+// VITE_ADMIN_PASSWORD adalah env var Vercel yang sama dengan yang
+// dipakai login dashboard. Tanpa kata sandi yang benar, tidak ada
+// baris yang disentuh.
+//
+// Urutan: GAS dulu (satu panggilan untuk semua baris + file). Bila
+// GAS gagal (mis. belum diperbarui), Neon TIDAK disentuh — aman
+// diulang. Bila Neon/Storage gagal setelah GAS berhasil, respons
+// menjelaskannya dan pengulangan akan menyelesaikannya (GAS no-op
+// pada Sheet yang sudah kosong).
+async function hapusSemuaPendaftar(req, res) {
+  let body = req.body;
+  if (typeof body === 'string') {
+    try { body = JSON.parse(body); } catch { body = {}; }
+  }
+  const password = (body && body.password) || '';
+  const adminPassword = process.env.VITE_ADMIN_PASSWORD || '';
+  if (!adminPassword || password !== adminPassword) {
+    return res.status(401).json({ error: 'Password login salah.' });
+  }
+  let sql;
+  try {
+    sql = getSql();
+  } catch {
+    return res.status(500).json({ error: 'DATABASE_URL belum diatur.' });
+  }
+  await ensureTablesOnce(sql);
+  const rows = await sql`SELECT s3_foto, s3_kk, s3_akta, s3_transfer FROM pendaftar`;
+  const jumlahNeon = rows.length;
+
+  let gas;
+  try {
+    gas = await hapusSemuaDariGas();
+  } catch (e) {
+    return res.status(500).json({ error: (e && e.message) || 'Gagal menghapus dari Sheet/Drive.' });
+  }
+
+  try {
+    const semuaKunci = rows
+      .flatMap((r) => [r.s3_foto, r.s3_kk, r.s3_akta, r.s3_transfer])
+      .filter(Boolean);
+    for (let i = 0; i < semuaKunci.length; i += 1000) {
+      await hapusGambar(semuaKunci.slice(i, i + 1000));
+    }
+    await sql`DELETE FROM pendaftar`;
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: 'Sheet/Drive sudah terhapus, tetapi data dashboard (Neon) belum ikut terhapus. Silakan ulangi Hapus Semua.' });
+  }
+  return res.status(200).json({
+    result: 'success',
+    dihapus: jumlahNeon,
+    gas_baris: gas.barisDihapus || 0,
+    gas_file: gas.fileDihapus || 0,
+  });
+}
