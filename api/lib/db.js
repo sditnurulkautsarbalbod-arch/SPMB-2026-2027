@@ -112,7 +112,7 @@ async function ensureTables(sql) {
   await sql`ALTER TABLE pengaturan ADD COLUMN IF NOT EXISTS wa_pesan TEXT NOT NULL DEFAULT ''`;
   await sql`ALTER TABLE pengaturan ADD COLUMN IF NOT EXISTS wa_link_grup TEXT NOT NULL DEFAULT ''`;
   // Teks notifikasi pendaftar yang bisa diatur admin — kunci jadwal,
-  // kotak WAJIB DIBACA!, modal sukses (endpoint /api/teks-notifikasi).
+  // kotak WAJIB DIBACA!, modal sukses (dilayani /api/notifikasi).
   // Satu baris per teks (kunci + isi); kosong = teks bawaan di kode.
   await sql`CREATE TABLE IF NOT EXISTS teks_notifikasi (
     kunci TEXT PRIMARY KEY,
