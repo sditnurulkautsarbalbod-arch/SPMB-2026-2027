@@ -7,6 +7,7 @@ import { s3Siap, decodeGambar, uploadGambar, hapusGambar } from './lib/s3.js';
 import { teruskanKeGas, ambilLinkDariGas } from './lib/gas.js';
 import { payloadKeBaris } from './lib/map.js';
 import { keTanggal } from './gelombang.js';
+import { TEKS_DEFAULT, terapkanTemplateJadwal, bacaTeksJadwal } from './lib/teks.js';
 
 // Tanggal hari ini di WITA (server jalan di UTC).
 export function tanggalHariIniWita() {
@@ -21,8 +22,9 @@ export function formatTanggalID(iso) {
 }
 
 // Status kunci pendaftaran mengikuti jadwal gelombang — pesan SAMA dengan
-// pesan otomatis di frontend. Daftar kosong = terbuka (fallback).
-export function statusJadwalGelombang(waves, hariIni) {
+// pesan otomatis di frontend. Teksnya bisa diubah admin (tab Notifikasi);
+// bila tidak ada simpanan, pakai teks bawaan. Daftar kosong = terbuka.
+export function statusJadwalGelombang(waves, hariIni, templateBuka = TEKS_DEFAULT.jadwal_buka, teksTutup = TEKS_DEFAULT.jadwal_tutup) {
   const daftar = Array.isArray(waves) ? waves : [];
   if (daftar.length === 0) return { terbuka: true, pesan: '' };
   for (const w of daftar) {
@@ -34,9 +36,9 @@ export function statusJadwalGelombang(waves, hariIni) {
     .filter((w) => w.tanggalMulai && w.tanggalMulai > hariIni)
     .sort((a, b) => (a.tanggalMulai < b.tanggalMulai ? -1 : 1))[0];
   if (berikutnya) {
-    return { terbuka: false, pesan: `Pendaftaran ${berikutnya.nama} dibuka ${formatTanggalID(berikutnya.tanggalMulai)}.` };
+    return { terbuka: false, pesan: terapkanTemplateJadwal(templateBuka, berikutnya.nama, formatTanggalID(berikutnya.tanggalMulai)) };
   }
-  return { terbuka: false, pesan: 'Pendaftaran sudah ditutup.' };
+  return { terbuka: false, pesan: teksTutup };
 }
 
 const FILE_FIELDS = ['fileFoto', 'fileKK', 'fileAkta', 'fileTransfer'];
@@ -79,11 +81,15 @@ export default async (req, res) => {
     }
 
     // Kunci mengikuti jadwal gelombang (WITA): di luar semua periode,
-    // tolak sebelum gambar diunggah. Daftar kosong = terbuka.
+    // tolak sebelum gambar diunggah. Daftar kosong = terbuka. Pesan
+    // memakai teks yang diatur admin (bila ada), sama seperti di form.
     const rowsGelombang = await sql`SELECT nama, tanggal_mulai, tanggal_akhir FROM gelombang ORDER BY tanggal_mulai ASC NULLS FIRST, nama ASC`;
+    const teksJadwal = await bacaTeksJadwal(sql);
     const jadwal = statusJadwalGelombang(
       rowsGelombang.map((r) => ({ nama: r.nama, tanggalMulai: keTanggal(r.tanggal_mulai), tanggalAkhir: keTanggal(r.tanggal_akhir) })),
-      tanggalHariIniWita()
+      tanggalHariIniWita(),
+      teksJadwal.buka,
+      teksJadwal.tutup
     );
     if (!jadwal.terbuka) return res.status(400).json({ error: jadwal.pesan });
 
