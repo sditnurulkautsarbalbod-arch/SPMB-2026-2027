@@ -3,7 +3,7 @@ import {
   User, MapPin, Users, Smartphone, Send, Save,
   Settings, Lock, LogOut, ExternalLink, ArrowLeft, RefreshCw,
   ChevronLeft, ChevronRight, UserCheck, Bell, Database, Eye, EyeOff,
-  Search, X, Layers, Trash2, Copy
+  Search, X, Layers, Trash2, Copy, Download
 } from 'lucide-react';
 import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, PesanWaSettings, getGelombang, Gelombang, DI_LUAR_GELOMBANG, statusJadwalGelombang, terapkanLainnya, validasiLainnya } from './types';
 import { TEKS_DEFAULT } from './api/lib/teks.js';
@@ -1241,6 +1241,15 @@ function App() {
                   <RefreshCw className={`w-4 h-4 ${isLoadingDashboard ? 'animate-spin' : ''}`} />
                   Refresh Data
                 </button>
+                <a
+                  href="/api/pendaftar?format=xlsx"
+                  download
+                  className="flex items-center justify-center gap-2 text-white bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg transition-colors shadow-sm"
+                  title="Unduh data pendaftar (Excel)"
+                >
+                  <Download className="w-4 h-4" />
+                  <span className="hidden sm:inline">Unduh Excel</span>
+                </a>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {['semua', ...daftarGelombang.map(g => g.nama)].map((f) => (
