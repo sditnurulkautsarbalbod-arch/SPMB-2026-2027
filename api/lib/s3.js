@@ -13,8 +13,10 @@ import {
 import { randomUUID } from 'crypto';
 
 const MAX_GAMBAR = 4;
-const MAX_UKURAN_BAYTES = 2 * 1024 * 1024; // 2 MB per gambar (frontend kompres ke maks 1 MB)
-const MAX_UKURAN_PDF_BAYTES = 10 * 1024 * 1024; // 10 MB per PDF (tidak dikompres; sama dengan cap input frontend)
+const MAX_UKURAN_BAYTES = 2 * 1024 * 1024; // 2 MB per gambar (frontend kompres ke maks 500 KB)
+const MAX_UKURAN_PDF_BAYTES = 10 * 1024 * 1024; // 10 MB per PDF — batas server;
+// frontend menolak PDF di atas 500 KB saat lampirkan (batas body Vercel
+// ~4,5 MB), jadi cap ini praktis tidak pernah tercapai lewat form.
 const MIME_DIIZINKAN = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
 
 export function s3Siap() {
