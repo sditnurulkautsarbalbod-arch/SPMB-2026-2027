@@ -387,11 +387,12 @@ function App() {
     }
   };
 
-  // Fetch teks pesan pendaftar dari Neon (/api/teks-notifikasi).
+  // Fetch teks pesan pendaftar dari Neon (/api/notifikasi — digabung di
+  // endpoint ini; endpoint terpisah membuat deploy Vercel gagal).
   // Kosong di server = pakai teks bawaan (TEKS_DEFAULT).
   const fetchTeksNotifikasi = async () => {
     try {
-      const response = await fetch('/api/teks-notifikasi');
+      const response = await fetch('/api/notifikasi');
       const data = await response.json();
       if (data.result === 'success' && data.teks) {
         const s: Record<string, string> = { ...TEKS_DEFAULT };
@@ -815,7 +816,7 @@ function App() {
     localStorage.setItem(TEKS_KEY, JSON.stringify(teksNotifikasi));
     setIsSavingTeks(true);
     try {
-      const response = await fetch('/api/teks-notifikasi', {
+      const response = await fetch('/api/notifikasi', {
         method: 'POST',
         body: JSON.stringify({ teks: teksNotifikasi }),
         headers: { 'Content-Type': 'application/json' },
