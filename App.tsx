@@ -6,6 +6,7 @@ import {
   Search, X, Layers, Trash2, Copy
 } from 'lucide-react';
 import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, PesanWaSettings, getGelombang, Gelombang, DI_LUAR_GELOMBANG, statusJadwalGelombang, terapkanLainnya, validasiLainnya } from './types';
+import { TEKS_DEFAULT } from './api/lib/teks.js';
 import {
   FormSection,
   InputField,
@@ -27,6 +28,7 @@ const ADMIN_SESSION_KEY = 'spmb_admin_session'; // Key untuk sesi login admin
 const NOTIFICATION_KEY = 'spmb_notification_settings'; // Key untuk pengaturan notifikasi
 const PESAN_WA_KEY = 'spmb_pesan_wa'; // Key untuk pengaturan pesan WA
 const GELOMBANG_KEY = 'spmb_gelombang'; // Key cache daftar gelombang
+const TEKS_KEY = 'spmb_teks_notifikasi'; // Key untuk teks pesan pendaftar
 
 // Warna pill/kartu gelombang berdasarkan urutan (palet kecil, berulang).
 const WARNA_GELOMBANG = [
@@ -141,13 +143,23 @@ function App() {
   const [showUserNotification, setShowUserNotification] = useState(false);
   const [isFormBlocked, setIsFormBlocked] = useState(false);
 
+  // --- Teks Pesan Pendaftar (kunci jadwal, WAJIB DIBACA!, sukses) ---
+  // Diatur admin dari tab Notifikasi; kosong = teks bawaan (TEKS_DEFAULT).
+  const [teksNotifikasi, setTeksNotifikasi] = useState<Record<string, string>>({ ...TEKS_DEFAULT });
+  const [isSavingTeks, setIsSavingTeks] = useState(false);
+  // Satu teks efektif: simpanan bila tidak kosong, kalau tidak teks bawaan.
+  const teks = (kunci: string): string => {
+    const v = (teksNotifikasi[kunci] || '').trim();
+    return v ? teksNotifikasi[kunci] : TEKS_DEFAULT[kunci as keyof typeof TEKS_DEFAULT];
+  };
+
   // Kunci pendaftaran mengikuti jadwal gelombang (tanggal lokal browser).
   // Notifikasi efektif: manual (bila aktif) menang atas pesan otomatis jadwal.
   const tglHariIni = (() => {
     const n = new Date();
     return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
   })();
-  const jadwalGelombang = statusJadwalGelombang(daftarGelombang, tglHariIni);
+  const jadwalGelombang = statusJadwalGelombang(daftarGelombang, tglHariIni, teks('jadwal_buka'), teks('jadwal_tutup'));
   const notifikasiEfektif: NotificationSettings = notificationSettings.isActive
     ? notificationSettings
     : !jadwalGelombang.terbuka
@@ -226,18 +238,19 @@ function App() {
     }
   }, [currentView]);
 
-  // 5. Load Notification Settings + Gelombang + Pesan WA dari Server
+  // 5. Load Notification Settings + Gelombang + Pesan WA + Teks Pesan dari Server
   useEffect(() => {
     fetchNotificationSettings();
     fetchGelombang();
     fetchPesanWa();
+    fetchTeksNotifikasi();
   }, []);
 
   // 6. Show Notification Modal on Form View. Kunci ikut jadwal gelombang;
   // notifikasi manual (bila aktif) tetap ditampilkan seperti sekarang.
   useEffect(() => {
     if (currentView === 'form') {
-      const kunciJadwal = !statusJadwalGelombang(daftarGelombang, tglHariIni).terbuka;
+      const kunciJadwal = !statusJadwalGelombang(daftarGelombang, tglHariIni, teks('jadwal_buka'), teks('jadwal_tutup')).terbuka;
       if (notificationSettings.isActive) {
         setShowUserNotification(true);
         setIsFormBlocked(notificationSettings.type === 'blocking' || kunciJadwal);
@@ -369,6 +382,33 @@ function App() {
           setPesanWa(JSON.parse(cache));
         } catch (e) {
           console.error("Gagal load pesan WA dari cache", e);
+        }
+      }
+    }
+  };
+
+  // Fetch teks pesan pendaftar dari Neon (/api/teks-notifikasi).
+  // Kosong di server = pakai teks bawaan (TEKS_DEFAULT).
+  const fetchTeksNotifikasi = async () => {
+    try {
+      const response = await fetch('/api/teks-notifikasi');
+      const data = await response.json();
+      if (data.result === 'success' && data.teks) {
+        const s: Record<string, string> = { ...TEKS_DEFAULT };
+        for (const k of Object.keys(TEKS_DEFAULT)) {
+          if ((data.teks[k] || '').trim()) s[k] = data.teks[k];
+        }
+        setTeksNotifikasi(s);
+        localStorage.setItem(TEKS_KEY, JSON.stringify(s));
+      }
+    } catch (error) {
+      console.error("Error fetching teks notifikasi:", error);
+      const cache = localStorage.getItem(TEKS_KEY);
+      if (cache) {
+        try {
+          setTeksNotifikasi(JSON.parse(cache));
+        } catch (e) {
+          console.error("Gagal load teks notifikasi dari cache", e);
         }
       }
     }
@@ -768,6 +808,62 @@ function App() {
     } finally {
       setIsSavingPesanWa(false);
     }
+  };
+
+  // --- Teks Pesan Handlers ---
+  const saveTeksNotifikasi = async () => {
+    localStorage.setItem(TEKS_KEY, JSON.stringify(teksNotifikasi));
+    setIsSavingTeks(true);
+    try {
+      const response = await fetch('/api/teks-notifikasi', {
+        method: 'POST',
+        body: JSON.stringify({ teks: teksNotifikasi }),
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await response.json();
+      if (!response.ok || data.result === 'error') {
+        throw new Error(data.error || data.message || "Terjadi kesalahan pada server.");
+      }
+      alert('Teks pesan berhasil disimpan ke server!');
+    } catch (error: any) {
+      console.error("Error saving teks notifikasi:", error);
+      alert(`Gagal menyimpan ke server: ${error.message}. Teks disimpan lokal.`);
+    } finally {
+      setIsSavingTeks(false);
+    }
+  };
+
+  // Satu baris input/teks untuk seksi Teks Pesan (tab Notifikasi).
+  // baris = 0 berarti input satu baris, > 0 berarti textarea.
+  const fieldTeks = (label: string, kunci: string, baris = 0, petunjuk = '') => (
+    <div>
+      <label className="block text-sm font-semibold text-gray-700 mb-2">{label}</label>
+      {baris > 0 ? (
+        <textarea
+          value={teksNotifikasi[kunci] ?? ''}
+          onChange={(e) => setTeksNotifikasi(prev => ({ ...prev, [kunci]: e.target.value }))}
+          rows={baris}
+          className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all resize-none text-sm"
+        />
+      ) : (
+        <input
+          type="text"
+          value={teksNotifikasi[kunci] ?? ''}
+          onChange={(e) => setTeksNotifikasi(prev => ({ ...prev, [kunci]: e.target.value }))}
+          className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all text-sm"
+        />
+      )}
+      {petunjuk && <p className="text-xs text-gray-500 mt-1">{petunjuk}</p>}
+    </div>
+  );
+
+  // Kembalikan satu kelompok teks ke teks bawaan (baru tersimpan saat tombol Simpan ditekan).
+  const resetKelompokTeks = (daftarKunci: string[]) => {
+    setTeksNotifikasi(prev => {
+      const n = { ...prev };
+      for (const k of daftarKunci) n[k] = TEKS_DEFAULT[k as keyof typeof TEKS_DEFAULT];
+      return n;
+    });
   };
 
   // --- Gelombang Handlers ---
@@ -1413,6 +1509,7 @@ function App() {
 
         {/* Tab Content: Notification Management */}
         {adminTab === 'notification' && (
+          <>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Settings Panel */}
             <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
@@ -1541,6 +1638,96 @@ function App() {
               </div>
             </div>
           </div>
+
+          {/* Teks Pesan Pendaftar */}
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mt-6">
+            <h3 className="text-lg font-bold text-gray-800 mb-2 flex items-center gap-2">
+              <Bell className="w-5 h-5 text-primary" />
+              Teks Pesan Pendaftar
+            </h3>
+            <p className="text-sm text-gray-500 mb-6">
+              Teks-teks ini tampil ke orang tua di formulir. Kosongkan sebuah kolom untuk memakai teks bawaan.
+              Perubahan tampil setelah user me-refresh halaman.
+            </p>
+
+            <div className="space-y-8">
+              {/* Kelompok 1: pesan kunci jadwal */}
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="font-semibold text-gray-800">Pesan kunci jadwal</h4>
+                  <button
+                    onClick={() => resetKelompokTeks(['jadwal_buka', 'jadwal_tutup'])}
+                    className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors text-sm"
+                  >
+                    Kembalikan ke Teks Awal
+                  </button>
+                </div>
+                <div className="space-y-4">
+                  {fieldTeks('Gelombang berikutnya dibuka', 'jadwal_buka', 2, 'Gunakan {nama} untuk nama gelombang dan {tanggal} untuk tanggal buka.')}
+                  {fieldTeks('Pendaftaran sudah ditutup', 'jadwal_tutup', 0)}
+                </div>
+              </div>
+
+              {/* Kelompok 2: kotak WAJIB DIBACA! */}
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="font-semibold text-gray-800">Kotak WAJIB DIBACA!</h4>
+                  <button
+                    onClick={() => resetKelompokTeks(['wajib_intro', 'wajib_usia', 'wajib_biaya', 'wajib_biaya_catatan', 'wajib_rekening'])}
+                    className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors text-sm"
+                  >
+                    Kembalikan ke Teks Awal
+                  </button>
+                </div>
+                <div className="space-y-4">
+                  {fieldTeks('Teks pembuka', 'wajib_intro', 3)}
+                  {fieldTeks('Syarat usia', 'wajib_usia', 0)}
+                  {fieldTeks('Biaya pendaftaran', 'wajib_biaya', 0)}
+                  {fieldTeks('Catatan biaya', 'wajib_biaya_catatan', 0)}
+                  {fieldTeks('Detail rekening', 'wajib_rekening', 3, 'Satu baris per baris: bank, atas nama, nomor rekening.')}
+                </div>
+              </div>
+
+              {/* Kelompok 3: modal sukses terkirim */}
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="font-semibold text-gray-800">Modal sukses terkirim</h4>
+                  <button
+                    onClick={() => resetKelompokTeks(['sukses_judul', 'sukses_ucapan', 'sukses_langkah1', 'sukses_langkah2', 'sukses_link_grup'])}
+                    className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors text-sm"
+                  >
+                    Kembalikan ke Teks Awal
+                  </button>
+                </div>
+                <div className="space-y-4">
+                  {fieldTeks('Judul', 'sukses_judul', 0)}
+                  {fieldTeks('Ucapan terima kasih', 'sukses_ucapan', 2)}
+                  {fieldTeks('Langkah 1 — cek email', 'sukses_langkah1', 2)}
+                  {fieldTeks('Langkah 2 — ajakan grup', 'sukses_langkah2', 0)}
+                  {fieldTeks('Tautan grup WhatsApp', 'sukses_link_grup', 0)}
+                </div>
+              </div>
+
+              <button
+                onClick={saveTeksNotifikasi}
+                disabled={isSavingTeks}
+                className="w-full bg-primary hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-lg shadow-blue-500/30 transition-all flex items-center justify-center gap-2 disabled:opacity-70"
+              >
+                {isSavingTeks ? (
+                  <>
+                    <RefreshCw className="w-5 h-5 animate-spin" />
+                    Menyimpan...
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-5 h-5" />
+                    Simpan Teks Pesan
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+          </>
         )}
 
         {/* Tab Content: Gelombang */}
@@ -1789,7 +1976,13 @@ function App() {
         </div>
       )}
 
-      <InfoHeader />
+      <InfoHeader
+        intro={teks('wajib_intro')}
+        usia={teks('wajib_usia')}
+        biaya={teks('wajib_biaya')}
+        biayaCatatan={teks('wajib_biaya_catatan')}
+        rekening={teks('wajib_rekening')}
+      />
 
       <form key={formKey} onSubmit={onPreSubmit} noValidate>
         {/* Data Siswa */}
@@ -2158,6 +2351,11 @@ function App() {
       <SuccessNotification
         isOpen={showSuccess}
         onClose={() => setShowSuccess(false)}
+        judul={teks('sukses_judul')}
+        ucapan={teks('sukses_ucapan')}
+        langkah1={teks('sukses_langkah1')}
+        langkah2={teks('sukses_langkah2')}
+        linkGrup={teks('sukses_link_grup')}
       />
 
       {/* User Notification Modal */}
