@@ -3,7 +3,7 @@
 // 'gagal' di Neon dan bisa diteruskan ulang via /api/sync-pending —
 // pendaftaran tidak pernah hilang.
 import { getSql, ensureTablesOnce, resetTablesReady, insertPendaftar } from './lib/db.js';
-import { s3Siap, decodeGambar, uploadGambar, hapusGambar } from './lib/s3.js';
+import { s3Siap, hapusGambar, buatPresignedPut, buatPresignedGet, periksaKey, aturCorsFormulir, extDariMime } from './lib/s3.js';
 import { teruskanKeGas, ambilLinkDariGas } from './lib/gas.js';
 import { payloadKeBaris } from './lib/map.js';
 import { keTanggal } from './gelombang.js';
@@ -49,6 +49,45 @@ export default async (req, res) => {
     if (req.method !== 'POST') {
       return res.status(405).json({ error: 'Method tidak diizinkan.' });
     }
+    const body = req.body || {};
+
+    // Cabang presign: minta URL unggah langsung ke Neon Storage.
+    // Body: {aksi:'presign', files:[{field, mime, name, size}]}.
+    // Browser mengunggah sendiri ke Storage (tanpa lewat body Vercel
+    // yang dibatasi ~4,5 MB), lalu kirim s3Keys di submit utama.
+    // Tidak menyentuh database — hanya menandatangani URL.
+    if (body.aksi === 'presign') {
+      if (!s3Siap()) {
+        return res.status(500).json({ error: 'Penyimpanan gambar belum diatur.' });
+      }
+      const diminta = Array.isArray(body.files) ? body.files : [];
+      if (!diminta.length || diminta.length > FILE_FIELDS.length) {
+        return res.status(400).json({ error: 'Daftar berkas tidak valid.' });
+      }
+      const lihat = new Set();
+      for (const f of diminta) {
+        if (!f || !FILE_FIELDS.includes(f.field) || lihat.has(f.field)) {
+          return res.status(400).json({ error: 'Daftar berkas tidak valid.' });
+        }
+        lihat.add(f.field);
+        const ext = extDariMime(f.mime);
+        if (!ext) return res.status(400).json({ error: 'Format berkas harus JPG, PNG, WebP, atau PDF.' });
+        const ukuran = Number(f.size) || 0;
+        const batas = f.mime === 'application/pdf' ? 10 * 1024 * 1024 : 2 * 1024 * 1024;
+        if (!ukuran || ukuran > batas) {
+          return res.status(400).json({ error: f.mime === 'application/pdf' ? 'Tiap PDF maksimal 10 MB.' : 'Tiap gambar maksimal 2 MB.' });
+        }
+      }
+      // CORS bucket (best-effort; gagal pun presign tetap jalan bila
+      // aturan sudah ada dari submit sebelumnya).
+      try { await aturCorsFormulir(); } catch (e) { console.error('Gagal mengatur CORS:', e && e.message); }
+      const unggah = {};
+      for (const f of diminta) {
+        unggah[f.field] = await buatPresignedPut(f.mime, extDariMime(f.mime));
+      }
+      return res.status(200).json({ result: 'success', unggah });
+    }
+
     let sql;
     try {
       sql = getSql();
@@ -57,7 +96,6 @@ export default async (req, res) => {
     }
     await ensureTablesOnce(sql);
 
-    const body = req.body || {};
     const id = String(body.id || '').trim();
     const nama = String(body.namaLengkap || '').trim();
     if (!id) return res.status(400).json({ error: 'ID pendaftaran wajib diisi.' });
@@ -93,38 +131,32 @@ export default async (req, res) => {
     );
     if (!jadwal.terbuka) return res.status(400).json({ error: jadwal.pesan });
 
-    const files = body.files || {};
+    // Berkas sudah diunggah browser langsung ke Storage (presign) —
+    // di sini hanya diperiksa (ada, mime, ukuran), bukan diunggah ulang.
+    const s3Keys = body.s3Keys || {};
+    const fileNames = body.fileNames || {};
     for (const f of FILE_FIELDS) {
-      if (!files[f]) return res.status(400).json({ error: 'File ' + f + ' wajib diunggah.' });
-    }
-    let gambarSiap;
-    try {
-      gambarSiap = FILE_FIELDS.map((f) => ({ field: f, ...decodeGambar(files[f]) }));
-    } catch (e) {
-      return res.status(400).json({ error: e.message });
+      if (!s3Keys[f]) return res.status(400).json({ error: 'File ' + f + ' wajib diunggah.' });
     }
     if (!s3Siap()) {
       return res.status(500).json({ error: 'Penyimpanan gambar belum diatur.' });
     }
-
-    // 1. Unggah ke Storage dulu; bila gagal, belum ada baris yang tertulis.
-    const keys = {};
+    let periksa;
     try {
-      for (const g of gambarSiap) keys[g.field] = await uploadGambar(g.buf, g.mime, g.ext);
+      periksa = {};
+      for (const f of FILE_FIELDS) periksa[f] = await periksaKey(String(s3Keys[f]));
     } catch (e) {
-      console.error(e);
-      await hapusGambar(Object.values(keys));
-      return res.status(500).json({ error: 'Gagal mengunggah gambar.' });
+      return res.status(400).json({ error: e.message });
     }
 
-    // 2. Simpan ke Neon (pending).
+    // 1. Simpan ke Neon (pending) — key Storage langsung dicatat.
     const baris = payloadKeBaris(body);
     baris.id = id;
-    for (const f of FILE_FIELDS) baris[S3_COL[f]] = keys[f];
+    for (const f of FILE_FIELDS) baris[S3_COL[f]] = String(s3Keys[f]);
     try {
       await insertPendaftar(sql, baris);
     } catch (e) {
-      await hapusGambar(Object.values(keys));
+      await hapusGambar(Object.values(s3Keys));
       // Kirim ganda (id sama): pendaftaran sudah tersimpan — kembalikan
       // status yang sudah ada, jangan 500.
       if (e && e.code === '23505') {
@@ -141,11 +173,20 @@ export default async (req, res) => {
       throw e;
     }
 
-    // 3. Teruskan payload YANG SAMA ke GAS.
+    // 2. Teruskan payload YANG SAMA ke GAS — tapi berkas sebagai URL
+    // bertanda (GAS mengunduh sendiri dari Storage), bukan base64.
     let syncStatus = 'terkirim';
     let syncError = '';
     try {
-      await teruskanKeGas(body);
+      const filesUntukGas = {};
+      for (const f of FILE_FIELDS) {
+        filesUntukGas[f] = {
+          url: await buatPresignedGet(String(s3Keys[f])),
+          mimeType: periksa[f].mime,
+          fileName: String(fileNames[f] || f),
+        };
+      }
+      await teruskanKeGas({ ...body, files: filesUntukGas });
       const links = await ambilLinkDariGas(id);
       if (links) {
         const buruk = Object.values(links).filter((l) => String(l).startsWith('Error Upload'));
