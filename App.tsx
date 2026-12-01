@@ -132,6 +132,11 @@ function App() {
   const [hapusGelombang, setHapusGelombang] = useState<Gelombang | null>(null);
   const [hapusPendaftar, setHapusPendaftar] = useState<SubmittedStudentData | null>(null);
   const [menghapusPendaftar, setMenghapusPendaftar] = useState(false);
+  const [tampilkanHapusSemua, setTampilkanHapusSemua] = useState(false);
+  const [ketikHapusSemua, setKetikHapusSemua] = useState('');
+  const [passwordHapusSemua, setPasswordHapusSemua] = useState('');
+  const [menghapusSemua, setMenghapusSemua] = useState(false);
+  const [errorHapusSemua, setErrorHapusSemua] = useState('');
   const [tampilkanDuplikat, setTampilkanDuplikat] = useState(false);
   const [memeriksaDuplikat, setMemeriksaDuplikat] = useState(false);
   const [ringkasanTerbuka, setRingkasanTerbuka] = useState(true); // Tabel ringkasan terbuka secara bawaan
@@ -515,6 +520,43 @@ function App() {
       alert(`Gagal menghapus pendaftar: ${e.message || 'Silakan coba lagi.'}`);
     } finally {
       setMenghapusPendaftar(false);
+    }
+  };
+
+  // --- Hapus Semua Pendaftar (dashboard) ---
+  // DELETE /api/pendaftar: Neon + Storage + Sheet/Drive via GAS.
+  // Modal meminta ketik HAPUS SEMUA + password login; kata sandi juga
+  // diperiksa server-side (401 bila salah) sebelum ada baris disentuh.
+  const tutupHapusSemua = () => {
+    setTampilkanHapusSemua(false);
+    setKetikHapusSemua('');
+    setPasswordHapusSemua('');
+    setErrorHapusSemua('');
+  };
+  const hapusSemuaSubmit = async () => {
+    if (ketikHapusSemua !== 'HAPUS SEMUA' || !passwordHapusSemua) return;
+    if (passwordHapusSemua !== ADMIN_PASSWORD) {
+      setErrorHapusSemua('Password login salah.');
+      return;
+    }
+    setErrorHapusSemua('');
+    setMenghapusSemua(true);
+    try {
+      const response = await fetch('/api/pendaftar', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: passwordHapusSemua }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Gagal menghapus semua pendaftar.');
+      const jumlah = data.dihapus ?? submissions.length;
+      setSubmissions([]);
+      tutupHapusSemua();
+      alert(`Semua data pendaftar berhasil dihapus (${jumlah} pendaftar).`);
+    } catch (e: any) {
+      setErrorHapusSemua(e.message || 'Gagal menghapus semua pendaftar. Silakan coba lagi.');
+    } finally {
+      setMenghapusSemua(false);
     }
   };
 
@@ -1218,7 +1260,7 @@ function App() {
                   )}
                 </div>
                 {/* Tombol aksi sebaris (di mobile pun horizontal) */}
-                <div className="flex gap-2">
+                <div className="flex gap-1.5 sm:gap-2">
                 <button
                   onClick={() => {
                     if (tampilkanDuplikat) { setTampilkanDuplikat(false); return; }
@@ -1228,19 +1270,19 @@ function App() {
                     setTimeout(() => { setTampilkanDuplikat(true); setMemeriksaDuplikat(false); }, 350);
                   }}
                   disabled={memeriksaDuplikat}
-                  className="flex flex-1 md:flex-none items-center justify-center gap-2 whitespace-nowrap text-gray-700 bg-white hover:bg-gray-50 px-3 md:px-4 py-2 rounded-lg border border-gray-300 transition-colors shadow-sm disabled:opacity-50"
+                  className="flex flex-1 md:flex-none items-center justify-center gap-2 whitespace-nowrap text-gray-700 bg-white hover:bg-gray-50 px-2 sm:px-3 md:px-4 py-2 rounded-lg border border-gray-300 transition-colors shadow-sm disabled:opacity-50"
                   title="Pindai NIK yang terdaftar lebih dari satu kali"
                 >
                   {memeriksaDuplikat ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Copy className="w-4 h-4" />}
                   {memeriksaDuplikat ? 'Memeriksa...' : 'Cek Duplikat'}
                   {kelompokDuplikat.length + kelompokKemungkinan.length > 0 && (
-                    <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">{kelompokDuplikat.length + kelompokKemungkinan.length}</span>
+                    <span className="max-[419px]:hidden px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">{kelompokDuplikat.length + kelompokKemungkinan.length}</span>
                   )}
                 </button>
                 <button
                   onClick={fetchSubmissions}
                   disabled={isLoadingDashboard}
-                  className="flex flex-1 md:flex-none items-center justify-center gap-2 whitespace-nowrap text-white bg-primary hover:bg-blue-700 px-3 md:px-4 py-2 rounded-lg transition-colors disabled:opacity-50 shadow-sm"
+                  className="flex flex-1 md:flex-none items-center justify-center gap-2 whitespace-nowrap text-white bg-primary hover:bg-blue-700 px-2 sm:px-3 md:px-4 py-2 rounded-lg transition-colors disabled:opacity-50 shadow-sm"
                 >
                   <RefreshCw className={`w-4 h-4 ${isLoadingDashboard ? 'animate-spin' : ''}`} />
                   Refresh Data
@@ -1248,12 +1290,20 @@ function App() {
                 <a
                   href="/api/pendaftar?format=xlsx"
                   download
-                  className="flex shrink-0 items-center justify-center gap-2 whitespace-nowrap text-white bg-green-600 hover:bg-green-700 px-3 md:px-4 py-2 rounded-lg transition-colors shadow-sm"
+                  className="flex shrink-0 items-center justify-center gap-2 whitespace-nowrap text-white bg-green-600 hover:bg-green-700 px-2 sm:px-3 md:px-4 py-2 rounded-lg transition-colors shadow-sm"
                   title="Unduh data pendaftar (Excel)"
                 >
                   <Download className="w-4 h-4" />
                   <span className="hidden sm:inline">Unduh Excel</span>
                 </a>
+                <button
+                  onClick={() => setTampilkanHapusSemua(true)}
+                  className="flex shrink-0 items-center justify-center gap-2 whitespace-nowrap text-white bg-red-600 hover:bg-red-700 px-2 sm:px-3 md:px-4 py-2 rounded-lg transition-colors shadow-sm"
+                  title="Hapus semua data pendaftar"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span className="hidden sm:inline">Hapus Semua</span>
+                </button>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1930,6 +1980,70 @@ function App() {
                 >
                   {menghapusPendaftar && <RefreshCw className="w-4 h-4 animate-spin" />}
                   {menghapusPendaftar ? 'Menghapus...' : 'Ya, Hapus'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Modal Konfirmasi Hapus Semua Pendaftar */}
+        {tampilkanHapusSemua && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+            <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 animate-fade-in-up">
+              <div className="flex items-start justify-between mb-4">
+                <h3 className="text-xl font-bold text-gray-900">Konfirmasi Hapus Semua</h3>
+                <button
+                  onClick={tutupHapusSemua}
+                  disabled={menghapusSemua}
+                  className="p-1 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100 disabled:opacity-50"
+                  title="Tutup"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <p className="text-red-600 mb-3">
+                Tindakan ini akan menghapus semua data pendaftar ({submissions.length} pendaftar) secara permanen dan tidak dapat dibatalkan. Data dihapus dari dashboard, Sheet "Data Pendaftar", dan file dokumennya di Drive.
+              </p>
+              <p className="text-gray-600 mb-5">
+                Ketik <span className="font-bold text-gray-900">HAPUS SEMUA</span> untuk melanjutkan, lalu masukkan password login Anda.
+              </p>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Ketik HAPUS SEMUA</label>
+              <input
+                type="text"
+                value={ketikHapusSemua}
+                onChange={(e) => setKetikHapusSemua(e.target.value)}
+                placeholder="HAPUS SEMUA"
+                disabled={menghapusSemua}
+                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none mb-4 disabled:opacity-50"
+              />
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Password Login</label>
+              <input
+                type="password"
+                value={passwordHapusSemua}
+                onChange={(e) => setPasswordHapusSemua(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') hapusSemuaSubmit(); }}
+                placeholder="Password Anda"
+                disabled={menghapusSemua}
+                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none disabled:opacity-50"
+              />
+              {errorHapusSemua && (
+                <p className="text-sm text-red-600 mt-2">{errorHapusSemua}</p>
+              )}
+              <div className="flex gap-3 justify-end mt-5">
+                <button
+                  onClick={tutupHapusSemua}
+                  disabled={menghapusSemua}
+                  className="px-5 py-2.5 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors disabled:opacity-50"
+                >
+                  Batal
+                </button>
+                <button
+                  onClick={hapusSemuaSubmit}
+                  disabled={menghapusSemua || ketikHapusSemua !== 'HAPUS SEMUA' || !passwordHapusSemua}
+                  className="px-5 py-2.5 text-white bg-red-600 hover:bg-red-700 rounded-lg font-medium shadow-lg transition-all disabled:opacity-50 flex items-center gap-2"
+                >
+                  {menghapusSemua && <RefreshCw className="w-4 h-4 animate-spin" />}
+                  {menghapusSemua ? 'Menghapus...' : 'Hapus Semua'}
                 </button>
               </div>
             </div>
