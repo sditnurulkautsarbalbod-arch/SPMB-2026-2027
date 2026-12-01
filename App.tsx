@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   User, MapPin, Users, Smartphone, Send, Save,
   Settings, Lock, LogOut, ExternalLink, ArrowLeft, RefreshCw,
-  ChevronLeft, ChevronRight, Bell, Database, Eye, EyeOff,
+  ChevronLeft, ChevronRight, ChevronDown, Bell, Database, Eye, EyeOff,
   Search, X, Layers, Trash2, Copy, Download
 } from 'lucide-react';
 import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, PesanWaSettings, getGelombang, Gelombang, DI_LUAR_GELOMBANG, statusJadwalGelombang, terapkanLainnya, validasiLainnya } from './types';
@@ -134,6 +134,7 @@ function App() {
   const [menghapusPendaftar, setMenghapusPendaftar] = useState(false);
   const [tampilkanDuplikat, setTampilkanDuplikat] = useState(false);
   const [memeriksaDuplikat, setMemeriksaDuplikat] = useState(false);
+  const [ringkasanTerbuka, setRingkasanTerbuka] = useState(true); // Tabel ringkasan terbuka secara bawaan
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // --- Notification State ---
@@ -1275,9 +1276,18 @@ function App() {
               </div>
             </div>
 
-            {/* Tabel Ringkasan */}
+            {/* Tabel Ringkasan (bisa dilipat lewat tombol chevron) */}
             <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mb-8">
-              <table className="w-full text-sm">
+              <button
+                onClick={() => setRingkasanTerbuka(!ringkasanTerbuka)}
+                className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50 transition-colors"
+                title={ringkasanTerbuka ? 'Sembunyikan ringkasan' : 'Tampilkan ringkasan'}
+              >
+                <span className="font-semibold text-gray-800">Ringkasan Pendaftar</span>
+                <ChevronDown className={`w-5 h-5 text-gray-500 transition-transform ${ringkasanTerbuka ? 'rotate-180' : ''}`} />
+              </button>
+              {ringkasanTerbuka && (
+              <table className="w-full text-sm border-t border-gray-200">
                 <tbody>
                   <tr className="border-b border-gray-100">
                     <td className="px-4 py-3 font-medium text-gray-500">Total Pendaftar</td>
@@ -1303,6 +1313,7 @@ function App() {
                   })}
                 </tbody>
               </table>
+              )}
             </div>
 
             {/* Panel Duplikat */}
