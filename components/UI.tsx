@@ -31,6 +31,7 @@ interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
 interface FileInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label: string;
   error?: string;
+  warning?: string;
   required?: boolean;
   helperText?: string;
 }
@@ -94,7 +95,7 @@ export const SelectField: React.FC<SelectProps> = ({ label, options, error, requ
   </div>
 );
 
-export const FileInputField: React.FC<FileInputProps> = ({ label, error, required, helperText, onChange, ...props }) => {
+export const FileInputField: React.FC<FileInputProps> = ({ label, error, warning, required, helperText, onChange, ...props }) => {
   const [fileName, setFileName] = useState<string | null>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -162,6 +163,7 @@ export const FileInputField: React.FC<FileInputProps> = ({ label, error, require
         <span className="text-xs text-gray-400">{helperText}</span>
         {error && <span className="text-xs font-semibold text-red-500">{error}</span>}
       </div>
+      {warning && <span className="text-xs text-amber-600 px-1">{warning}</span>}
     </div>
   );
 };
