@@ -1,6 +1,17 @@
 import React, { useState } from 'react';
 import { AlertCircle, CheckCircle, Info, Upload, X, AlertTriangle, Settings } from 'lucide-react';
 import { NotificationSettings } from '../types';
+import { TEKS_DEFAULT } from '../api/lib/teks.js';
+
+// Tebalkan frasa persis bila masih ada di teks (teks bisa diubah admin
+// dari tab Notifikasi; bila frasanya dihapus, tampil biasa tanpa error).
+const tebalkan = (t: string, frasa: string): React.ReactNode => {
+  if (!frasa || !t.includes(frasa)) return t;
+  const bagian = t.split(frasa);
+  return (<>{bagian.map((b, i) => (
+    <React.Fragment key={i}>{i > 0 && <strong>{frasa}</strong>}{b}</React.Fragment>
+  ))}</>);
+};
 
 // --- Types ---
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
@@ -155,7 +166,15 @@ export const FileInputField: React.FC<FileInputProps> = ({ label, error, require
   );
 };
 
-export const InfoHeader: React.FC = () => (
+export const InfoHeader: React.FC<{
+  intro?: string; usia?: string; biaya?: string; biayaCatatan?: string; rekening?: string;
+}> = ({
+  intro = TEKS_DEFAULT.wajib_intro,
+  usia = TEKS_DEFAULT.wajib_usia,
+  biaya = TEKS_DEFAULT.wajib_biaya,
+  biayaCatatan = TEKS_DEFAULT.wajib_biaya_catatan,
+  rekening = TEKS_DEFAULT.wajib_rekening,
+}) => (
   <div className="bg-yellow-50 border-l-4 border-accent p-4 md:p-6 mb-8 rounded-r-lg shadow-sm">
     <div className="flex items-start">
       <div className="flex-shrink-0">
@@ -165,20 +184,20 @@ export const InfoHeader: React.FC = () => (
         <h3 className="text-lg font-bold text-yellow-800">WAJIB DIBACA!</h3>
         <div className="mt-2 text-sm text-yellow-700 space-y-3">
           <p>
-            Orang tua/wali bertanggung jawab secara hukum atas kebenaran data yang tercantum. Mohon diisi dengan benar dan lengkap karena data ini nantinya akan diinput ke <strong>DAPODIK (DATA POKOK PENDIDIKAN)</strong>.
+            {tebalkan(intro, 'DAPODIK (DATA POKOK PENDIDIKAN)')}
           </p>
           <ul className="list-disc pl-5 space-y-1">
-            <li>Pastikan usia ananda telah mencapai minimal <strong>6 (enam) tahun</strong> per tanggal 1 Juli 2027.</li>
+            <li>{tebalkan(usia, '6 (enam) tahun')}</li>
           </ul>
           <div className="bg-white/50 p-3 rounded-md border border-yellow-200">
             <p className="font-semibold text-red-600">
-              Pastikan Anda telah membayar biaya pendaftaran sebesar Rp200.000,-.
+              {biaya}
             </p>
-            <p className="text-xs mt-1">Pendaftaran tidak akan diproses apabila biaya pendaftaran belum dibayarkan.</p>
+            <p className="text-xs mt-1">{biayaCatatan}</p>
             <div className="mt-2 font-mono text-sm bg-white p-2 rounded inline-block">
-              <p>Bank BSI</p>
-              <p>A/N     : Alwi Firsadi</p>
-              <p>No. Rek : 1996070691</p>
+              {rekening.split('\n').map((s) => s.trim()).filter(Boolean).map((baris, i) => (
+                <p key={i}>{baris}</p>
+              ))}
             </div>
           </div>
         </div>
@@ -231,7 +250,18 @@ export const ConfirmDialog: React.FC<{ isOpen: boolean; onConfirm: () => void; o
   );
 };
 
-export const SuccessNotification: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ isOpen, onClose }) => {
+export const SuccessNotification: React.FC<{
+  isOpen: boolean; onClose: () => void;
+  judul?: string; ucapan?: string; langkah1?: string; langkah2?: string; linkGrup?: string;
+}> = ({
+  isOpen,
+  onClose,
+  judul = TEKS_DEFAULT.sukses_judul,
+  ucapan = TEKS_DEFAULT.sukses_ucapan,
+  langkah1 = TEKS_DEFAULT.sukses_langkah1,
+  langkah2 = TEKS_DEFAULT.sukses_langkah2,
+  linkGrup = TEKS_DEFAULT.sukses_link_grup,
+}) => {
   if (!isOpen) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm transition-all">
@@ -243,24 +273,24 @@ export const SuccessNotification: React.FC<{ isOpen: boolean; onClose: () => voi
           <CheckCircle className="w-10 h-10 text-green-600" />
         </div>
 
-        <h4 className="text-2xl font-bold text-gray-900 mb-3">Berhasil Terkirim!</h4>
+        <h4 className="text-2xl font-bold text-gray-900 mb-3">{judul}</h4>
         <p className="text-gray-500 mb-6 leading-relaxed">
-          Terima kasih. Data pendaftaran formulir Anda telah berhasil kami terima dan simpan.
+          {ucapan}
         </p>
 
         <div className="bg-blue-50 border border-blue-100 rounded-lg p-4 mb-6 text-left text-sm">
             <p className="font-bold text-blue-800 mb-2">Langkah Selanjutnya:</p>
             <ol className="list-decimal pl-4 space-y-2 text-gray-700">
-                <li>Silakan cek secara berkala dan <strong>cetak / print out</strong> bukti pendaftaran yang terkirim di email Anda.</li>
+                <li>{tebalkan(langkah1, 'cetak / print out')}</li>
                 <li>
-                    Silakan gabung di grup Whatsapp SPMB Nurul Kautsar:<br/>
+                    {langkah2}<br/>
                     <a
-                        href="https://bit.ly/Grup-WA-SDITNurulKautsar"
+                        href={linkGrup}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-primary font-bold hover:underline break-words block mt-1"
                     >
-                        https://bit.ly/Grup-WA-SDITNurulKautsar
+                        {linkGrup}
                     </a>
                 </li>
             </ol>
