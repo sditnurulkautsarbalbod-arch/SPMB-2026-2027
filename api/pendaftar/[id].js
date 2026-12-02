@@ -43,6 +43,7 @@ export default async (req, res) => {
     let gasError = '';
     let sheetRow = 0;
     let fileDihapus = 0;
+    let buktiDihapus = 0;
     try {
       const diSheet = await ambilLinkDariGas(id);
       if (diSheet) {
@@ -51,10 +52,11 @@ export default async (req, res) => {
           linkKK: row.link_kk,
           linkAkta: row.link_akta,
           linkTransfer: row.link_transfer,
-        });
+        }, row.nama_lengkap, row.created_at);
         gas = 'ok';
         sheetRow = hasil.row || 0;
         fileDihapus = hasil.fileDihapus || 0;
+        buktiDihapus = hasil.buktiDihapus || 0;
       }
     } catch (e) {
       gas = 'gagal';
@@ -68,6 +70,7 @@ export default async (req, res) => {
       gas_error: gasError,
       sheetRow,
       fileDihapus,
+      buktiDihapus,
     });
   } catch (e) {
     if (e && e.code === '42P01') resetTablesReady();
