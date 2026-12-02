@@ -30,8 +30,8 @@ export async function teruskanKeGas(payload) {
 // GAS baru mengembalikan {result:'success', hapus:true, row, fileDihapus};
 // GAS lama (belum diperbarui) menjawab {duplicate:true} tanpa menghapus
 // apa pun — pemanggil membedakan lewat field 'hapus'.
-export async function hapusDariGas(id, links) {
-  const data = await teruskanKeGas({ action: 'hapus', id, links });
+export async function hapusDariGas(id, links, nama, tanggalDaftar) {
+  const data = await teruskanKeGas({ action: 'hapus', id, links, nama, tanggalDaftar });
   if (!data || data.hapus !== true) {
     throw new Error('GAS belum diperbarui (aksi hapus belum tersedia).');
   }
