@@ -166,5 +166,6 @@ async function hapusSemuaPendaftar(req, res) {
     dihapus: jumlahNeon,
     gas_baris: gas.barisDihapus || 0,
     gas_file: gas.fileDihapus || 0,
+    gas_bukti: gas.buktiDihapus || 0,
   });
 }
