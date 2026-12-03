@@ -5,8 +5,8 @@ import {
   ChevronLeft, ChevronRight, ChevronDown, Bell, Database, Eye, EyeOff,
   Search, X, Layers, Trash2, Copy, Download
 } from 'lucide-react';
-import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, PesanWaSettings, getGelombang, Gelombang, DI_LUAR_GELOMBANG, statusJadwalGelombang, terapkanLainnya, validasiLainnya } from './types';
-import { TEKS_DEFAULT } from './api/lib/teks.js';
+import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, PesanWaSettings, getGelombang, Gelombang, DI_LUAR_GELOMBANG, statusJadwalGelombang, formatTanggalID, terapkanLainnya, validasiLainnya } from './types';
+import { TEKS_DEFAULT, terapkanTemplateJadwal } from './api/lib/teks.js';
 import {
   FormSection,
   InputField,
@@ -16,7 +16,9 @@ import {
   ConfirmDialog,
   SuccessNotification,
   UserNotificationModal,
-  NotificationPreview
+  NotificationPreview,
+  JadwalPreview,
+  SuksesPreview
 } from './components/UI';
 
 // --- CONFIGURATION ---
@@ -169,6 +171,14 @@ function App() {
     return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
   })();
   const jadwalGelombang = statusJadwalGelombang(daftarGelombang, tglHariIni, teks('jadwal_buka'), teks('jadwal_tutup'));
+  // Contoh untuk preview pesan kunci jadwal: gelombang berikutnya (bila
+  // ada), kalau tidak pakai Gelombang 1 / 14 Desember 2026.
+  const gelombangBerikutnya = daftarGelombang
+    .filter((w) => w.tanggalMulai && w.tanggalMulai > tglHariIni)
+    .sort((a, b) => (a.tanggalMulai! < b.tanggalMulai! ? -1 : 1))[0];
+  const contohPesanBuka = gelombangBerikutnya
+    ? terapkanTemplateJadwal(teks('jadwal_buka'), gelombangBerikutnya.nama, formatTanggalID(gelombangBerikutnya.tanggalMulai))
+    : terapkanTemplateJadwal(teks('jadwal_buka'), 'Gelombang 1', '14 Desember 2026');
   const notifikasiEfektif: NotificationSettings = notificationSettings.isActive
     ? notificationSettings
     : !jadwalGelombang.terbuka
@@ -1752,6 +1762,7 @@ function App() {
                 <div className="space-y-4">
                   {fieldTeks('Gelombang berikutnya dibuka', 'jadwal_buka', 2, 'Gunakan {nama} untuk nama gelombang dan {tanggal} untuk tanggal buka.')}
                   {fieldTeks('Pendaftaran sudah ditutup', 'jadwal_tutup', 0)}
+                  <JadwalPreview pesanBuka={contohPesanBuka} pesanTutup={teks('jadwal_tutup')} />
                 </div>
               </div>
 
@@ -1792,6 +1803,7 @@ function App() {
                   {fieldTeks('Langkah 1 — cek email', 'sukses_langkah1', 2)}
                   {fieldTeks('Langkah 2 — ajakan grup', 'sukses_langkah2', 0)}
                   {fieldTeks('Tautan grup WhatsApp', 'sukses_link_grup', 0)}
+                  <SuksesPreview judul={teks('sukses_judul')} ucapan={teks('sukses_ucapan')} langkah1={teks('sukses_langkah1')} langkah2={teks('sukses_langkah2')} linkGrup={teks('sukses_link_grup')} />
                 </div>
               </div>
 
