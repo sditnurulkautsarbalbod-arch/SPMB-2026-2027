@@ -443,3 +443,64 @@ export const NotificationPreview: React.FC<{ notification: NotificationSettings 
     </div>
   );
 };
+
+// Preview pesan kunci jadwal — cermin mini modal blocking yang dilihat
+// user saat form terkunci ("Pendaftaran Ditutup Sementara"). Dua varian:
+// sebelum gelombang dibuka (jadwal_buka, {nama}/{tanggal} sudah diisi
+// contoh) dan setelah semua gelombang ditutup (jadwal_tutup).
+export const JadwalPreview: React.FC<{ pesanBuka: string; pesanTutup: string }> = ({ pesanBuka, pesanTutup }) => {
+  const Mini = ({ caption, pesan }: { caption: string; pesan: string }) => (
+    <div>
+      <p className="text-xs text-gray-500 font-semibold mb-2 text-center">{caption}</p>
+      <div className="bg-white rounded-xl shadow-lg p-4 relative overflow-hidden max-w-sm mx-auto">
+        <div className="absolute top-0 left-0 w-full h-1 bg-red-500"></div>
+        <div className="w-10 h-10 rounded-full flex items-center justify-center mx-auto mb-2 bg-red-100">
+          <AlertTriangle className="w-5 h-5 text-red-600" />
+        </div>
+        <h4 className="text-sm font-bold text-center mb-2 text-red-800">Pendaftaran Ditutup Sementara</h4>
+        <p className="text-xs text-center mb-3 text-red-700 whitespace-pre-wrap">{pesan || 'Tidak ada pesan'}</p>
+        <div className="bg-red-50 border border-red-200 rounded p-2 text-center">
+          <p className="text-xs text-red-700">Mohon maaf, pendaftaran tidak dapat dilanjutkan saat ini.</p>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="border-2 border-dashed border-gray-300 rounded-xl p-4 bg-gray-50 space-y-5">
+      <p className="text-xs text-gray-500 uppercase font-semibold text-center">Preview Tampilan User</p>
+      <Mini caption="Sebelum gelombang dibuka" pesan={pesanBuka} />
+      <Mini caption="Setelah semua gelombang ditutup" pesan={pesanTutup} />
+    </div>
+  );
+};
+
+// Preview modal sukses terkirim — cermin mini SuccessNotification yang
+// dilihat user setelah formulir terkirim.
+export const SuksesPreview: React.FC<{
+  judul: string; ucapan: string; langkah1: string; langkah2: string; linkGrup: string;
+}> = ({ judul, ucapan, langkah1, langkah2, linkGrup }) => (
+  <div className="border-2 border-dashed border-gray-300 rounded-xl p-4 bg-gray-50">
+    <p className="text-xs text-gray-500 uppercase font-semibold mb-3 text-center">Preview Tampilan User</p>
+
+    <div className="bg-white rounded-xl shadow-lg p-4 relative overflow-hidden max-w-sm mx-auto text-center">
+      <div className="absolute top-0 left-0 w-full h-1 bg-green-500"></div>
+      <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-2">
+        <CheckCircle className="w-5 h-5 text-green-600" />
+      </div>
+      <h4 className="text-sm font-bold text-gray-900 mb-2">{judul || 'Berhasil Terkirim!'}</h4>
+      <p className="text-xs text-gray-500 mb-3 leading-relaxed">{ucapan}</p>
+      <div className="bg-blue-50 border border-blue-100 rounded-lg p-3 mb-3 text-left text-xs">
+        <p className="font-bold text-blue-800 mb-2">Langkah Selanjutnya:</p>
+        <ol className="list-decimal pl-4 space-y-2 text-gray-700">
+          <li>{tebalkan(langkah1, 'cetak / print out')}</li>
+          <li>
+            {langkah2}<br />
+            <span className="text-primary font-bold break-words block mt-1">{linkGrup}</span>
+          </li>
+        </ol>
+      </div>
+      <div className="bg-green-600 text-white text-xs font-bold py-2 rounded text-center">Selesai</div>
+    </div>
+  </div>
+);
