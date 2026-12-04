@@ -1754,7 +1754,7 @@ function App() {
                 <div className="flex items-center justify-between mb-3">
                   <h4 className="font-semibold text-gray-800">Pesan kunci jadwal</h4>
                   <button
-                    onClick={() => resetKelompokTeks(['jadwal_buka', 'jadwal_tutup'])}
+                    onClick={() => resetKelompokTeks(['jadwal_buka', 'jadwal_tutup', 'jadwal_maaf'])}
                     className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors text-sm"
                   >
                     Kembalikan ke Teks Awal
@@ -1764,8 +1764,9 @@ function App() {
                   <div className="space-y-4">
                     {fieldTeks('Gelombang berikutnya dibuka', 'jadwal_buka', 2, 'Gunakan {nama} untuk nama gelombang dan {tanggal} untuk tanggal buka.')}
                     {fieldTeks('Pendaftaran sudah ditutup', 'jadwal_tutup', 0)}
+                    {fieldTeks('Kalimat penutup modal kunci', 'jadwal_maaf', 2)}
                   </div>
-                  <JadwalPreview pesanBuka={contohPesanBuka} pesanTutup={teks('jadwal_tutup')} />
+                  <JadwalPreview pesanBuka={contohPesanBuka} pesanTutup={teks('jadwal_tutup')} pesanMaaf={teks('jadwal_maaf')} />
                 </div>
               </div>
 
@@ -2539,6 +2540,7 @@ function App() {
           notification={notifikasiEfektif}
           onClose={handleCloseUserNotification}
           isBlocked={isFormBlocked}
+          teksMaaf={teks('jadwal_maaf')}
           onAdminLogin={() => {
             setShowUserNotification(false);
             setCurrentView('login');
