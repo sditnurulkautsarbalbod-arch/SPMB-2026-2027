@@ -182,7 +182,7 @@ function App() {
   const notifikasiEfektif: NotificationSettings = notificationSettings.isActive
     ? notificationSettings
     : !jadwalGelombang.terbuka
-      ? { isActive: true, type: 'blocking', title: 'Pendaftaran Ditutup Sementara', message: jadwalGelombang.pesan }
+      ? { isActive: true, type: 'blocking', title: 'Pendaftaran Ditutup', message: jadwalGelombang.pesan }
       : INITIAL_NOTIFICATION;
   // Teks overlay saat form terkunci: alasan kuncinya (jadwal didahulukan).
   const pesanOverlay = !jadwalGelombang.terbuka
@@ -2133,7 +2133,7 @@ function App() {
             <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
               <Bell className="w-8 h-8 text-red-600" />
             </div>
-            <h3 className="text-xl font-bold text-red-800 mb-2">Pendaftaran Ditutup Sementara</h3>
+            <h3 className="text-xl font-bold text-red-800 mb-2">Pendaftaran Ditutup</h3>
             <p className="text-gray-600">{pesanOverlay}</p>
           </div>
         </div>
