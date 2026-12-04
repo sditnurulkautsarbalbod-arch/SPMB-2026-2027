@@ -9,6 +9,8 @@ export const TEKS_DEFAULT = {
   // tanggal buka dalam format Indonesia).
   jadwal_buka: 'Pendaftaran {nama} dibuka {tanggal}.',
   jadwal_tutup: 'Pendaftaran sudah ditutup.',
+  // Kalimat penutup di bawah pesan pada modal kunci (blocking).
+  jadwal_maaf: 'Mohon maaf, pendaftaran tidak dapat dilanjutkan saat ini.',
   // Kotak WAJIB DIBACA! di atas formulir.
   wajib_intro: 'Orang tua/wali bertanggung jawab secara hukum atas kebenaran data yang tercantum. Mohon diisi dengan benar dan lengkap karena data ini nantinya akan diinput ke DAPODIK (DATA POKOK PENDIDIKAN).',
   wajib_usia: 'Pastikan usia ananda telah mencapai minimal 6 (enam) tahun per tanggal 1 Juli 2027.',
