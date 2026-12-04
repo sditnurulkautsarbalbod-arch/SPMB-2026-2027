@@ -18,6 +18,7 @@ import {
   UserNotificationModal,
   NotificationPreview,
   JadwalPreview,
+  WajibPreview,
   SuksesPreview
 } from './components/UI';
 
@@ -1759,9 +1760,11 @@ function App() {
                     Kembalikan ke Teks Awal
                   </button>
                 </div>
-                <div className="space-y-4">
-                  {fieldTeks('Gelombang berikutnya dibuka', 'jadwal_buka', 2, 'Gunakan {nama} untuk nama gelombang dan {tanggal} untuk tanggal buka.')}
-                  {fieldTeks('Pendaftaran sudah ditutup', 'jadwal_tutup', 0)}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className="space-y-4">
+                    {fieldTeks('Gelombang berikutnya dibuka', 'jadwal_buka', 2, 'Gunakan {nama} untuk nama gelombang dan {tanggal} untuk tanggal buka.')}
+                    {fieldTeks('Pendaftaran sudah ditutup', 'jadwal_tutup', 0)}
+                  </div>
                   <JadwalPreview pesanBuka={contohPesanBuka} pesanTutup={teks('jadwal_tutup')} />
                 </div>
               </div>
@@ -1777,12 +1780,15 @@ function App() {
                     Kembalikan ke Teks Awal
                   </button>
                 </div>
-                <div className="space-y-4">
-                  {fieldTeks('Teks pembuka', 'wajib_intro', 3)}
-                  {fieldTeks('Syarat usia', 'wajib_usia', 0)}
-                  {fieldTeks('Biaya pendaftaran', 'wajib_biaya', 0)}
-                  {fieldTeks('Catatan biaya', 'wajib_biaya_catatan', 0)}
-                  {fieldTeks('Detail rekening', 'wajib_rekening', 3, 'Satu baris per baris: bank, atas nama, nomor rekening.')}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className="space-y-4">
+                    {fieldTeks('Teks pembuka', 'wajib_intro', 3)}
+                    {fieldTeks('Syarat usia', 'wajib_usia', 0)}
+                    {fieldTeks('Biaya pendaftaran', 'wajib_biaya', 0)}
+                    {fieldTeks('Catatan biaya', 'wajib_biaya_catatan', 0)}
+                    {fieldTeks('Detail rekening', 'wajib_rekening', 3, 'Satu baris per baris: bank, atas nama, nomor rekening.')}
+                  </div>
+                  <WajibPreview intro={teks('wajib_intro')} usia={teks('wajib_usia')} biaya={teks('wajib_biaya')} biayaCatatan={teks('wajib_biaya_catatan')} rekening={teks('wajib_rekening')} />
                 </div>
               </div>
 
@@ -1797,12 +1803,14 @@ function App() {
                     Kembalikan ke Teks Awal
                   </button>
                 </div>
-                <div className="space-y-4">
-                  {fieldTeks('Judul', 'sukses_judul', 0)}
-                  {fieldTeks('Ucapan terima kasih', 'sukses_ucapan', 2)}
-                  {fieldTeks('Langkah 1 — cek email', 'sukses_langkah1', 2)}
-                  {fieldTeks('Langkah 2 — ajakan grup', 'sukses_langkah2', 0)}
-                  {fieldTeks('Tautan grup WhatsApp', 'sukses_link_grup', 0)}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <div className="space-y-4">
+                    {fieldTeks('Judul', 'sukses_judul', 0)}
+                    {fieldTeks('Ucapan terima kasih', 'sukses_ucapan', 2)}
+                    {fieldTeks('Langkah 1 — cek email', 'sukses_langkah1', 2)}
+                    {fieldTeks('Langkah 2 — ajakan grup', 'sukses_langkah2', 0)}
+                    {fieldTeks('Tautan grup WhatsApp', 'sukses_link_grup', 0)}
+                  </div>
                   <SuksesPreview judul={teks('sukses_judul')} ucapan={teks('sukses_ucapan')} langkah1={teks('sukses_langkah1')} langkah2={teks('sukses_langkah2')} linkGrup={teks('sukses_link_grup')} />
                 </div>
               </div>
