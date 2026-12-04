@@ -315,7 +315,8 @@ export const UserNotificationModal: React.FC<{
   onClose: () => void;
   isBlocked: boolean;
   onAdminLogin?: () => void;
-}> = ({ notification, onClose, isBlocked, onAdminLogin }) => {
+  teksMaaf?: string;
+}> = ({ notification, onClose, isBlocked, onAdminLogin, teksMaaf = TEKS_DEFAULT.jadwal_maaf }) => {
   if (!notification.isActive) return null;
 
   const isBlocking = notification.type === 'blocking';
@@ -376,7 +377,7 @@ export const UserNotificationModal: React.FC<{
         {isBlocking ? (
           <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-center">
             <p className="text-sm text-red-700 font-medium">
-              Mohon maaf, pendaftaran tidak dapat dilanjutkan saat ini.
+              {teksMaaf}
             </p>
           </div>
         ) : (
@@ -448,7 +449,7 @@ export const NotificationPreview: React.FC<{ notification: NotificationSettings 
 // user saat form terkunci ("Pendaftaran Ditutup"). Dua varian:
 // sebelum gelombang dibuka (jadwal_buka, {nama}/{tanggal} sudah diisi
 // contoh) dan setelah semua gelombang ditutup (jadwal_tutup).
-export const JadwalPreview: React.FC<{ pesanBuka: string; pesanTutup: string }> = ({ pesanBuka, pesanTutup }) => {
+export const JadwalPreview: React.FC<{ pesanBuka: string; pesanTutup: string; pesanMaaf: string }> = ({ pesanBuka, pesanTutup, pesanMaaf = TEKS_DEFAULT.jadwal_maaf }) => {
   const Mini = ({ caption, pesan }: { caption: string; pesan: string }) => (
     <div>
       <p className="text-xs text-gray-500 font-semibold mb-2 text-center">{caption}</p>
@@ -460,7 +461,7 @@ export const JadwalPreview: React.FC<{ pesanBuka: string; pesanTutup: string }> 
         <h4 className="text-sm font-bold text-center mb-2 text-red-800">Pendaftaran Ditutup</h4>
         <p className="text-xs text-center mb-3 text-red-700 whitespace-pre-wrap">{pesan || 'Tidak ada pesan'}</p>
         <div className="bg-red-50 border border-red-200 rounded p-2 text-center">
-          <p className="text-xs text-red-700">Mohon maaf, pendaftaran tidak dapat dilanjutkan saat ini.</p>
+          <p className="text-xs text-red-700">{pesanMaaf}</p>
         </div>
       </div>
     </div>
