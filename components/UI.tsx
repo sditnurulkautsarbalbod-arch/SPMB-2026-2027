@@ -475,6 +475,17 @@ export const JadwalPreview: React.FC<{ pesanBuka: string; pesanTutup: string }> 
   );
 };
 
+// Preview kotak WAJIB DIBACA! — InfoHeader yang sama dengan yang dilihat
+// user di formulir, dibungkus pola dashed-box yang sama dengan preview lain.
+export const WajibPreview: React.FC<{
+  intro: string; usia: string; biaya: string; biayaCatatan: string; rekening: string;
+}> = ({ intro, usia, biaya, biayaCatatan, rekening }) => (
+  <div className="border-2 border-dashed border-gray-300 rounded-xl p-4 bg-gray-50">
+    <p className="text-xs text-gray-500 uppercase font-semibold mb-3 text-center">Preview Tampilan User</p>
+    <InfoHeader intro={intro} usia={usia} biaya={biaya} biayaCatatan={biayaCatatan} rekening={rekening} />
+  </div>
+);
+
 // Preview modal sukses terkirim — cermin mini SuccessNotification yang
 // dilihat user setelah formulir terkirim.
 export const SuksesPreview: React.FC<{
