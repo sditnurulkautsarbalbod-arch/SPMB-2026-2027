@@ -445,7 +445,7 @@ export const NotificationPreview: React.FC<{ notification: NotificationSettings 
 };
 
 // Preview pesan kunci jadwal — cermin mini modal blocking yang dilihat
-// user saat form terkunci ("Pendaftaran Ditutup Sementara"). Dua varian:
+// user saat form terkunci ("Pendaftaran Ditutup"). Dua varian:
 // sebelum gelombang dibuka (jadwal_buka, {nama}/{tanggal} sudah diisi
 // contoh) dan setelah semua gelombang ditutup (jadwal_tutup).
 export const JadwalPreview: React.FC<{ pesanBuka: string; pesanTutup: string }> = ({ pesanBuka, pesanTutup }) => {
@@ -457,7 +457,7 @@ export const JadwalPreview: React.FC<{ pesanBuka: string; pesanTutup: string }> 
         <div className="w-10 h-10 rounded-full flex items-center justify-center mx-auto mb-2 bg-red-100">
           <AlertTriangle className="w-5 h-5 text-red-600" />
         </div>
-        <h4 className="text-sm font-bold text-center mb-2 text-red-800">Pendaftaran Ditutup Sementara</h4>
+        <h4 className="text-sm font-bold text-center mb-2 text-red-800">Pendaftaran Ditutup</h4>
         <p className="text-xs text-center mb-3 text-red-700 whitespace-pre-wrap">{pesan || 'Tidak ada pesan'}</p>
         <div className="bg-red-50 border border-red-200 rounded p-2 text-center">
           <p className="text-xs text-red-700">Mohon maaf, pendaftaran tidak dapat dilanjutkan saat ini.</p>
