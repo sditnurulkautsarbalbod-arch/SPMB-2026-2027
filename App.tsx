@@ -3,9 +3,9 @@ import {
   User, MapPin, Users, Smartphone, Send, Save,
   Settings, Lock, LogOut, ExternalLink, ArrowLeft, RefreshCw,
   ChevronLeft, ChevronRight, ChevronDown, Bell, Database, Eye, EyeOff,
-  Search, X, Layers, Trash2, Copy, Download, CalendarClock, Megaphone, CheckCircle2
+  Search, X, Layers, Trash2, Copy, Download, CalendarClock, Megaphone, CheckCircle2, GraduationCap
 } from 'lucide-react';
-import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, PesanWaSettings, getGelombang, Gelombang, DI_LUAR_GELOMBANG, statusJadwalGelombang, formatTanggalID, terapkanLainnya, validasiLainnya } from './types';
+import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, PesanWaSettings, getGelombang, Gelombang, DI_LUAR_GELOMBANG, statusJadwalGelombang, formatTanggalID, terapkanLainnya, validasiLainnya, HasilUjian, TesHasil, StatusAkhir, STATUS_AKHIR_LABEL, TES_UJIAN, hasilKosong } from './types';
 import { TEKS_DEFAULT, terapkanTemplateJadwal } from './api/lib/teks.js';
 import {
   FormSection,
@@ -95,7 +95,7 @@ const ITEMS_PER_PAGE = 10; // Jumlah data per halaman
 
 // --- Views Enum ---
 type ViewState = 'form' | 'login' | 'dashboard';
-type AdminTab = 'data' | 'notification' | 'gelombang'; // Tab di dashboard
+type AdminTab = 'data' | 'hasil' | 'notification' | 'gelombang'; // Tab di dashboard
 
 function App() {
   // --- View State ---
@@ -136,6 +136,18 @@ function App() {
   const [daftarGelombang, setDaftarGelombang] = useState<Gelombang[]>([]);
   const [isSavingGelombang, setIsSavingGelombang] = useState(false);
   const [hapusGelombang, setHapusGelombang] = useState<Gelombang | null>(null);
+
+  // --- Hasil Ujian (tab dashboard) ---
+  const [daftarHasil, setDaftarHasil] = useState<HasilUjian[]>([]);
+  const [hasilCari, setHasilCari] = useState('');
+  const [hasilFilter, setHasilFilter] = useState<'semua' | StatusAkhir | 'belum-lengkap'>('semua');
+  const [hasilEdit, setHasilEdit] = useState<SubmittedStudentData | null>(null);
+  const [drafHasil, setDrafHasil] = useState<HasilUjian | null>(null);
+  const [menyimpanHasil, setMenyimpanHasil] = useState(false);
+  const [errorHasil, setErrorHasil] = useState('');
+  const [bidangTakValid, setBidangTakValid] = useState<string[]>([]);
+  const hasilSearchRef = useRef<HTMLInputElement>(null);
+  const skorPertamaRef = useRef<HTMLInputElement>(null);
   const [hapusPendaftar, setHapusPendaftar] = useState<SubmittedStudentData | null>(null);
   const [menghapusPendaftar, setMenghapusPendaftar] = useState(false);
   const [tampilkanHapusSemua, setTampilkanHapusSemua] = useState(false);
@@ -209,15 +221,15 @@ function App() {
     }
   }, []);
 
-  // Shortcut "/" fokus ke kolom pencarian (hanya di tab Data Pendaftar).
+  // Shortcut "/" fokus ke kolom pencarian (tab Data Pendaftar / Hasil Ujian).
   useEffect(() => {
-    if (currentView !== 'dashboard' || adminTab !== 'data') return;
+    if (currentView !== 'dashboard' || (adminTab !== 'data' && adminTab !== 'hasil')) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== '/') return;
       const t = e.target as HTMLElement;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
       e.preventDefault();
-      searchInputRef.current?.focus();
+      (adminTab === 'hasil' ? hasilSearchRef.current : searchInputRef.current)?.focus();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -262,6 +274,7 @@ function App() {
 
       // b. Fetch data terbaru dari server
       fetchSubmissions();
+      fetchHasilUjian();
     }
   }, [currentView]);
 
@@ -513,6 +526,191 @@ function App() {
     }
   };
 
+  // --- Hasil Ujian: muat + simpan ---
+  // GET /api/pendaftar?hasil=1 — satu baris per pendaftar (Neon).
+  const fetchHasilUjian = async () => {
+    try {
+      const response = await fetch('/api/pendaftar?hasil=1');
+      const data = await response.json().catch(() => []);
+      if (Array.isArray(data)) setDaftarHasil(data as HasilUjian[]);
+    } catch (e) {
+      console.error('Gagal memuat hasil ujian:', e);
+    }
+  };
+
+  const hasilUntuk = (pendaftarId: string | number): HasilUjian | undefined =>
+    daftarHasil.find((h) => String(h.pendaftarId) === String(pendaftarId));
+
+  const KUNCI_TES = ['menulis', 'wawancaraMurid', 'wawancaraOrtu'] as const;
+
+  const jumlahTesTerisi = (h?: HasilUjian): number =>
+    h ? KUNCI_TES.filter((k) => h[k].nilai !== null && h[k].nilai !== undefined).length : 0;
+
+  // Rata-rata nilai tes yang sudah diisi saja, 1 desimal; '—' bila kosong.
+  // Hanya tampil — tidak disimpan.
+  const rataRataDraf = (d: HasilUjian): string => {
+    const nilai = KUNCI_TES.map((k) => d[k].nilai).filter((n): n is number => n !== null && n !== undefined);
+    if (!nilai.length) return '—';
+    return String(Math.round((nilai.reduce((a, b) => a + b, 0) / nilai.length) * 10) / 10);
+  };
+
+  // Warna badge status akhir (palet aplikasi: hijau/kuning/merah/abu).
+  const KELAS_STATUS_AKHIR: Record<StatusAkhir, string> = {
+    belum: 'bg-gray-100 text-gray-600',
+    diterima: 'bg-green-100 text-green-700',
+    cadangan: 'bg-amber-100 text-amber-700',
+    ditolak: 'bg-red-100 text-red-700',
+  };
+
+  // Warna pilihan radio status saat terpilih (border + latar senada badge).
+  const KELAS_RADIO_STATUS: Record<StatusAkhir, string> = {
+    belum: 'border-gray-500 bg-gray-100 text-gray-700',
+    diterima: 'border-green-500 bg-green-50 text-green-700',
+    cadangan: 'border-amber-500 bg-amber-50 text-amber-700',
+    ditolak: 'border-red-500 bg-red-50 text-red-700',
+  };
+
+  // Sel satu tes: "85 /100" + catatan (2 baris), atau "Belum dites".
+  const selTes = (h: HasilUjian | undefined, kunci: 'menulis' | 'wawancaraMurid' | 'wawancaraOrtu') => {
+    const t = h?.[kunci];
+    if (!t || t.nilai === null || t.nilai === undefined) {
+      return <span className="italic text-gray-400 text-[13px]">Belum dites</span>;
+    }
+    return (
+      <div>
+        <div className="font-extrabold text-gray-800 text-[19px] leading-tight">{t.nilai}<span className="text-xs font-semibold text-gray-400"> /100</span></div>
+        {t.catatan && <div className="text-xs text-gray-500 line-clamp-2 max-w-[190px] mt-0.5">{t.catatan}</div>}
+      </div>
+    );
+  };
+
+  // Tiga titik progres + "x dari 3 tes terisi".
+  const progresTes = (terisi: number) => (
+    <span className="inline-flex items-center gap-1">
+      {[0, 1, 2].map((i) => (
+        <span key={i} className={`w-2 h-2 rounded-full ${i < terisi ? 'bg-primary' : 'bg-gray-200'}`} />
+      ))}
+    </span>
+  );
+
+  // Ringkasan tab Hasil Ujian (dihitung dari pendaftar + hasil tersimpan).
+  const hasilRingkasan = {
+    total: submissions.length,
+    lengkap: submissions.filter((s) => jumlahTesTerisi(hasilUntuk(s.id)) === 3).length,
+    diterima: daftarHasil.filter((h) => h.statusAkhir === 'diterima').length,
+    cadangan: daftarHasil.filter((h) => h.statusAkhir === 'cadangan').length,
+    ditolak: daftarHasil.filter((h) => h.statusAkhir === 'ditolak').length,
+  };
+
+  // Baris hasil setelah cari + filter status.
+  const CHIP_HASIL: { id: 'semua' | StatusAkhir | 'belum-lengkap'; label: string }[] = [
+    { id: 'semua', label: 'Semua' },
+    { id: 'diterima', label: 'Diterima' },
+    { id: 'cadangan', label: 'Cadangan' },
+    { id: 'ditolak', label: 'Tidak Diterima' },
+    { id: 'belum', label: 'Belum Diputuskan' },
+    { id: 'belum-lengkap', label: 'Tes Belum Lengkap' },
+  ];
+  const hasilTersaring: { s: SubmittedStudentData; h?: HasilUjian }[] = submissions
+    .map((s) => ({ s, h: hasilUntuk(s.id) }))
+    .filter(({ s, h }) => {
+      const q = hasilCari.trim().toLowerCase();
+      if (q && !(s.namaLengkap.toLowerCase().includes(q) || String(s.id).toLowerCase().includes(q))) return false;
+      if (hasilFilter === 'semua') return true;
+      if (hasilFilter === 'belum-lengkap') return jumlahTesTerisi(h) < 3;
+      return (h?.statusAkhir ?? 'belum') === hasilFilter;
+    });
+
+  const bukaHasilEdit = (s: SubmittedStudentData) => {
+    setHasilEdit(s);
+    setDrafHasil(hasilUntuk(s.id) ?? hasilKosong(String(s.id)));
+    setErrorHasil('');
+    setBidangTakValid([]);
+  };
+
+  const tutupHasilEdit = () => {
+    setHasilEdit(null);
+    setDrafHasil(null);
+    setErrorHasil('');
+    setBidangTakValid([]);
+  };
+
+  // POST /api/pendaftar {aksi:'simpan-hasil'} — nilai kosong = belum dites,
+  // nilai terisi dibulatkan ke bilangan bulat (seperti mock) lalu divalidasi.
+  const simpanHasilUjian = async () => {
+    if (!hasilEdit || !drafHasil) return;
+    const bersih: HasilUjian = {
+      ...drafHasil,
+      menulis: { nilai: drafHasil.menulis.nilai === null ? null : Math.round(drafHasil.menulis.nilai), catatan: drafHasil.menulis.catatan.trim() },
+      wawancaraMurid: { nilai: drafHasil.wawancaraMurid.nilai === null ? null : Math.round(drafHasil.wawancaraMurid.nilai), catatan: drafHasil.wawancaraMurid.catatan.trim() },
+      wawancaraOrtu: { nilai: drafHasil.wawancaraOrtu.nilai === null ? null : Math.round(drafHasil.wawancaraOrtu.nilai), catatan: drafHasil.wawancaraOrtu.catatan.trim() },
+    };
+    const takValid = KUNCI_TES.filter((k) => {
+      const n = bersih[k].nilai;
+      return n !== null && (!Number.isInteger(n) || n < 0 || n > 100);
+    });
+    if (takValid.length) {
+      setBidangTakValid(takValid as string[]);
+      setErrorHasil('Ada nilai di luar rentang 0–100. Periksa lagi ya.');
+      return;
+    }
+    setBidangTakValid([]);
+    setErrorHasil('');
+    setMenyimpanHasil(true);
+    try {
+      const response = await fetch('/api/pendaftar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          aksi: 'simpan-hasil',
+          password: ADMIN_PASSWORD,
+          pendaftar_id: String(hasilEdit.id),
+          menulis_nilai: bersih.menulis.nilai,
+          menulis_catatan: bersih.menulis.catatan,
+          wawancara_murid_nilai: bersih.wawancaraMurid.nilai,
+          wawancara_murid_catatan: bersih.wawancaraMurid.catatan,
+          wawancara_ortu_nilai: bersih.wawancaraOrtu.nilai,
+          wawancara_ortu_catatan: bersih.wawancaraOrtu.catatan,
+          status_akhir: bersih.statusAkhir,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || 'Gagal menyimpan hasil ujian.');
+      setDaftarHasil((prev) => {
+        const ada = prev.some((h) => String(h.pendaftarId) === String(data.pendaftarId));
+        return ada
+          ? prev.map((h) => (String(h.pendaftarId) === String(data.pendaftarId) ? (data as HasilUjian) : h))
+          : [...prev, data as HasilUjian];
+      });
+      const nama = hasilEdit.namaLengkap;
+      tutupHasilEdit();
+      alert(`Hasil ujian ${nama} tersimpan.`);
+    } catch (e: any) {
+      setErrorHasil(e.message || 'Gagal menyimpan hasil ujian. Silakan coba lagi.');
+    } finally {
+      setMenyimpanHasil(false);
+    }
+  };
+
+  // Ubah satu field tes di draf panel (nilai/catatan per tes).
+  const ubahTes = (kunci: 'menulis' | 'wawancaraMurid' | 'wawancaraOrtu', patch: Partial<TesHasil>) => {
+    setDrafHasil((d) => {
+      if (!d) return d;
+      const salin: HasilUjian = { ...d, menulis: { ...d.menulis }, wawancaraMurid: { ...d.wawancaraMurid }, wawancaraOrtu: { ...d.wawancaraOrtu } };
+      salin[kunci] = { ...salin[kunci], ...patch };
+      return salin;
+    });
+  };
+
+  // Tutup panel hasil dengan Escape + fokus ke kolom nilai pertama saat dibuka.
+  useEffect(() => {
+    if (!hasilEdit) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') tutupHasilEdit(); };
+    window.addEventListener('keydown', onKey);
+    skorPertamaRef.current?.focus();
+    return () => window.removeEventListener('keydown', onKey);
+  }, [hasilEdit]);
+
   // --- Hapus Pendaftar (dashboard) ---
   // DELETE /api/pendaftar/[id]: Neon + Storage + Sheet/Drive via GAS.
   // Bila GAS gagal (belum diperbarui), baris tetap hilang dari dashboard
@@ -525,6 +723,7 @@ function App() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Gagal menghapus pendaftar.');
       setSubmissions(prev => prev.filter(s => String(s.id) !== String(hapusPendaftar.id)));
+      setDaftarHasil(prev => prev.filter(h => String(h.pendaftarId) !== String(hapusPendaftar.id)));
       setHapusPendaftar(null);
       if (data.gas === 'gagal') {
         alert(`Pendaftar terhapus dari dashboard, tetapi Sheet/Drive belum ikut terhapus: ${data.gas_error || 'GAS belum diperbarui.'}`);
@@ -564,6 +763,7 @@ function App() {
       if (!response.ok) throw new Error(data.error || 'Gagal menghapus semua pendaftar.');
       const jumlah = data.dihapus ?? submissions.length;
       setSubmissions([]);
+      setDaftarHasil([]);
       tutupHapusSemua();
       alert(`Semua data pendaftar berhasil dihapus (${jumlah} pendaftar).`);
     } catch (e: any) {
@@ -1252,6 +1452,17 @@ function App() {
             Data Pendaftar
           </button>
           <button
+            onClick={() => setAdminTab('hasil')}
+            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm whitespace-nowrap shrink-0 transition-colors border-b-2 -mb-px ${
+              adminTab === 'hasil'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            }`}
+          >
+            <GraduationCap className="w-4 h-4" />
+            Hasil Ujian
+          </button>
+          <button
             onClick={() => setAdminTab('notification')}
             className={`flex items-center gap-2 px-4 py-3 font-medium text-sm whitespace-nowrap shrink-0 transition-colors border-b-2 -mb-px ${
               adminTab === 'notification'
@@ -1604,6 +1815,295 @@ function App() {
               )}
             </div>
           </>
+        )}
+
+        {/* Tab Content: Hasil Ujian */}
+        {adminTab === 'hasil' && (
+          <div className="space-y-4">
+            <div>
+              <h2 className="text-2xl font-bold text-gray-800 mb-1">Hasil Ujian</h2>
+              <p className="text-gray-500 text-sm max-w-[62ch]">Hasil tes calon murid: tes menulis, wawancara calon murid, dan wawancara orang tua. Gunakan tombol Isi Hasil / Edit Hasil pada baris pendaftar untuk mengisi atau mengubah nilainya.</p>
+            </div>
+
+            {/* Ringkasan */}
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+              {[
+                { label: 'Total pendaftar', nilai: String(hasilRingkasan.total), dot: '' },
+                { label: 'Tes sudah lengkap', nilai: `${hasilRingkasan.lengkap} / ${hasilRingkasan.total}`, dot: '' },
+                { label: 'Diterima', nilai: String(hasilRingkasan.diterima), dot: 'bg-green-500' },
+                { label: 'Cadangan', nilai: String(hasilRingkasan.cadangan), dot: 'bg-amber-500' },
+                { label: 'Tidak diterima', nilai: String(hasilRingkasan.ditolak), dot: 'bg-red-500' },
+              ].map((k) => (
+                <div key={k.label} className="bg-white rounded-xl shadow-sm border border-gray-200 px-4 py-3.5 last:col-span-2 md:last:col-span-1">
+                  <div className="text-2xl font-extrabold text-gray-800">{k.nilai}</div>
+                  <div className="text-xs text-gray-500 flex items-center gap-1.5">
+                    {k.dot && <span className={`w-2 h-2 rounded-full ${k.dot}`} />}
+                    {k.label}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Pencarian + filter status */}
+            <div className="flex flex-col md:flex-row gap-3 md:items-center">
+              <div className="relative w-full md:max-w-md">
+                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  ref={hasilSearchRef}
+                  type="text"
+                  value={hasilCari}
+                  onChange={(e) => setHasilCari(e.target.value)}
+                  placeholder="Cari nama atau nomor pendaftaran…"
+                  className="w-full pl-10 pr-9 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all text-sm"
+                />
+                {hasilCari && (
+                  <button
+                    onClick={() => setHasilCari('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100"
+                    title="Hapus pencarian"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {CHIP_HASIL.map((c) => (
+                  <button
+                    key={c.id}
+                    onClick={() => setHasilFilter(c.id)}
+                    className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                      hasilFilter === c.id ? 'bg-primary text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Tabel (desktop) */}
+            <div className="hidden md:block bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="bg-gray-50 text-gray-700 border-b border-gray-200 font-semibold uppercase text-xs tracking-wider">
+                    <tr>
+                      <th className="px-6 py-4">Calon Murid</th>
+                      <th className="px-6 py-4">Tes Menulis</th>
+                      <th className="px-6 py-4">Wawancara Murid</th>
+                      <th className="px-6 py-4">Wawancara Orang Tua</th>
+                      <th className="px-6 py-4">Status Akhir</th>
+                      <th className="px-6 py-4 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {submissions.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-6 py-12 text-center text-gray-400">
+                          {isLoadingDashboard ? 'Mengambil data...' : 'Belum ada data pendaftaran yang masuk.'}
+                        </td>
+                      </tr>
+                    ) : hasilTersaring.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-6 py-12 text-center">
+                          <div className="font-semibold text-gray-700">Tidak ada pendaftar yang cocok</div>
+                          <div className="text-sm text-gray-400 mt-1">Coba kata kunci atau filter status yang lain.</div>
+                        </td>
+                      </tr>
+                    ) : hasilTersaring.map(({ s, h }) => (
+                      <tr key={s.id} className="hover:bg-gray-50">
+                        <td className="px-6 py-4 align-top">
+                          <div className="font-bold text-gray-800">{s.namaLengkap}</div>
+                          <div className="text-xs text-gray-400 mt-0.5">No. {s.id} · {getGelombang(s.tanggalPendaftaran, daftarGelombang)}</div>
+                          <div className="flex items-center gap-2 mt-1.5">
+                            {progresTes(jumlahTesTerisi(h))}
+                            <span className="text-[11px] font-semibold text-gray-500">{jumlahTesTerisi(h)} dari 3 tes terisi</span>
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 align-top">{selTes(h, 'menulis')}</td>
+                        <td className="px-6 py-4 align-top">{selTes(h, 'wawancaraMurid')}</td>
+                        <td className="px-6 py-4 align-top">{selTes(h, 'wawancaraOrtu')}</td>
+                        <td className="px-6 py-4 align-top">
+                          <span className={`inline-block px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap ${KELAS_STATUS_AKHIR[h?.statusAkhir ?? 'belum']}`}>
+                            {STATUS_AKHIR_LABEL[h?.statusAkhir ?? 'belum']}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 align-top text-right">
+                          <button
+                            onClick={() => bukaHasilEdit(s)}
+                            className="px-4 py-2 rounded-[10px] border border-primary text-primary text-sm font-bold hover:bg-blue-50 transition-colors whitespace-nowrap"
+                          >
+                            {jumlahTesTerisi(h) === 0 ? 'Isi Hasil' : 'Edit Hasil'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Kartu (HP) */}
+            <div className="md:hidden space-y-3">
+              {submissions.length === 0 ? (
+                <div className="bg-white rounded-xl shadow-sm border border-gray-200 px-4 py-10 text-center text-gray-400 text-sm">
+                  {isLoadingDashboard ? 'Mengambil data...' : 'Belum ada data pendaftaran yang masuk.'}
+                </div>
+              ) : hasilTersaring.length === 0 ? (
+                <div className="bg-white rounded-xl shadow-sm border border-gray-200 px-4 py-10 text-center">
+                  <div className="font-semibold text-gray-700">Tidak ada pendaftar yang cocok</div>
+                  <div className="text-sm text-gray-400 mt-1">Coba kata kunci atau filter status yang lain.</div>
+                </div>
+              ) : hasilTersaring.map(({ s, h }) => (
+                <div key={s.id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 space-y-3">
+                  <div>
+                    <div className="font-bold text-gray-800">{s.namaLengkap}</div>
+                    <div className="text-xs text-gray-400 mt-0.5">No. {s.id} · {getGelombang(s.tanggalPendaftaran, daftarGelombang)}</div>
+                    <div className="flex items-center gap-2 mt-1.5">
+                      {progresTes(jumlahTesTerisi(h))}
+                      <span className="text-[11px] font-semibold text-gray-500">{jumlahTesTerisi(h)} dari 3 tes terisi</span>
+                    </div>
+                  </div>
+                  {TES_UJIAN.map((t) => (
+                    <div key={t.kunci}>
+                      <div className="text-[11px] font-bold uppercase tracking-wide text-gray-400">{t.labelTabel}</div>
+                      <div className="mt-0.5">{selTes(h, t.kunci)}</div>
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-gray-400">Status akhir</span>
+                    <span className={`inline-block px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap ${KELAS_STATUS_AKHIR[h?.statusAkhir ?? 'belum']}`}>
+                      {STATUS_AKHIR_LABEL[h?.statusAkhir ?? 'belum']}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => bukaHasilEdit(s)}
+                    className="w-full min-h-[44px] rounded-[10px] border border-primary text-primary text-sm font-bold hover:bg-blue-50 transition-colors"
+                  >
+                    {jumlahTesTerisi(h) === 0 ? 'Isi Hasil' : 'Edit Hasil'}
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <p className="text-xs text-gray-400">Nilai tiap tes 0–100 disertai catatan singkat penguji. Status akhir diputuskan admin secara manual setelah ketiga tes selesai.</p>
+          </div>
+        )}
+
+        {/* Panel Isi/Edit Hasil */}
+        {hasilEdit && drafHasil && (
+          <div className="fixed inset-0 z-50">
+            <div className="absolute inset-0 bg-black/50" onClick={tutupHasilEdit} />
+            <div className="absolute right-0 top-0 h-full w-full sm:max-w-[480px] bg-white shadow-2xl overflow-y-auto">
+              <div className="px-5 pt-5 pb-4 border-b border-gray-100">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-primary">Isi Hasil Ujian</div>
+                    <h3 className="text-xl font-extrabold text-gray-800 mt-1">{hasilEdit.namaLengkap}</h3>
+                    <div className="text-sm text-gray-500 mt-0.5">No. {hasilEdit.id} · {getGelombang(hasilEdit.tanggalPendaftaran, daftarGelombang)}</div>
+                  </div>
+                  <button onClick={tutupHasilEdit} className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors" title="Tutup">
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="px-5 py-4">
+                {TES_UJIAN.map((t, i) => (
+                  <div key={t.kunci} className="border border-gray-200 rounded-xl p-4 mb-3.5">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="w-[22px] h-[22px] rounded-md bg-blue-50 text-primary text-xs font-bold flex items-center justify-center shrink-0">{i + 1}</span>
+                      <span className="font-semibold text-gray-800">{t.label}</span>
+                    </div>
+                    <p className="text-xs text-gray-500 mb-3">{t.deskripsi}</p>
+                    <div className="flex gap-3">
+                      <div className="shrink-0">
+                        <label className="block text-xs font-semibold text-gray-600 mb-1">Nilai</label>
+                        <input
+                          ref={i === 0 ? skorPertamaRef : undefined}
+                          type="number"
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={drafHasil[t.kunci].nilai ?? ''}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            ubahTes(t.kunci, { nilai: v === '' ? null : Number(v) });
+                            if (bidangTakValid.includes(t.kunci)) setBidangTakValid(bidangTakValid.filter((k) => k !== t.kunci));
+                          }}
+                          placeholder="—"
+                          className={`w-24 px-3 py-2 rounded-lg border text-center font-extrabold text-[17px] outline-none focus:ring-2 transition-all ${
+                            bidangTakValid.includes(t.kunci)
+                              ? 'border-red-500 focus:ring-red-200'
+                              : 'border-gray-300 focus:ring-primary focus:border-transparent'
+                          }`}
+                        />
+                        <div className="text-[11px] text-gray-400 mt-1 text-center">0–100, kosongkan bila belum dites</div>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <label className="block text-xs font-semibold text-gray-600 mb-1">Catatan penguji</label>
+                        <textarea
+                          rows={2}
+                          maxLength={200}
+                          value={drafHasil[t.kunci].catatan}
+                          onChange={(e) => ubahTes(t.kunci, { catatan: e.target.value })}
+                          placeholder="Catatan singkat hasil tes…"
+                          className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none text-sm resize-y min-h-[40px]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+
+                <div className="bg-gray-50 rounded-lg px-4 py-3 flex items-center justify-between mb-4">
+                  <span className="text-sm text-gray-500">Rata-rata nilai (tes yang sudah diisi)</span>
+                  <span className="font-extrabold text-gray-800 text-[17px]">{rataRataDraf(drafHasil)}</span>
+                </div>
+
+                <div className="mb-1">
+                  <div className="text-xs font-bold text-gray-500 mb-2">STATUS AKHIR — DIPUTUSKAN ADMIN</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(['belum', 'diterima', 'cadangan', 'ditolak'] as StatusAkhir[]).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        aria-pressed={drafHasil.statusAkhir === st}
+                        onClick={() => setDrafHasil({ ...drafHasil, statusAkhir: st })}
+                        className={`px-2 py-2.5 rounded-[10px] text-[13.5px] font-bold min-h-[44px] border-[1.5px] transition-colors ${
+                          drafHasil.statusAkhir === st
+                            ? KELAS_RADIO_STATUS[st]
+                            : 'border-gray-300 text-gray-600 hover:bg-gray-50'
+                        }`}
+                      >
+                        {STATUS_AKHIR_LABEL[st]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {errorHasil && (
+                  <p className="text-sm text-red-600 font-medium mt-3">{errorHasil}</p>
+                )}
+              </div>
+
+              <div className="sticky bottom-0 bg-white border-t border-gray-200 px-5 py-4 flex gap-3">
+                <button
+                  onClick={tutupHasilEdit}
+                  disabled={menyimpanHasil}
+                  className="flex-1 min-h-[46px] rounded-lg border border-gray-300 text-gray-600 font-semibold hover:bg-gray-50 transition-colors disabled:opacity-50"
+                >
+                  Batal
+                </button>
+                <button
+                  onClick={simpanHasilUjian}
+                  disabled={menyimpanHasil}
+                  className="flex-1 min-h-[46px] rounded-lg bg-primary hover:bg-secondary text-white font-bold shadow-lg shadow-blue-500/30 transition-all disabled:opacity-70 flex items-center justify-center gap-2"
+                >
+                  {menyimpanHasil && <RefreshCw className="w-4 h-4 animate-spin" />}
+                  {menyimpanHasil ? 'Menyimpan...' : 'Simpan Hasil'}
+                </button>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* Tab Content: Notification Management */}
@@ -2208,6 +2708,7 @@ function App() {
         <div className="grid grid-cols-4">
           {([
             { id: 'data', label: 'Pendaftar', icon: Database },
+            { id: 'hasil', label: 'Hasil Ujian', icon: GraduationCap },
             { id: 'notification', label: 'Notifikasi', icon: Bell },
             { id: 'gelombang', label: 'Gelombang', icon: Layers },
           ] as const).map((item) => {
