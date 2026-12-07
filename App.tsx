@@ -2593,6 +2593,9 @@ function App() {
 
         {/* Submit Action */}
         <div className="mt-8 flex flex-col items-center justify-center gap-4">
+          <p className="text-sm font-semibold text-red-600 text-center max-w-2xl">
+            Perhatian, Panitia berhak membatalkan pendaftaran apabila di kemudian hari ditemukan bahwa data atau informasi yang diberikan tidak benar, tidak lengkap, atau tidak sesuai dengan kondisi yang sebenarnya.
+          </p>
           <button 
             type="submit" 
             className="bg-primary hover:bg-secondary text-white px-12 py-3 rounded-xl font-bold text-lg shadow-lg shadow-blue-500/30 transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2 w-full md:w-auto"
