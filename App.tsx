@@ -721,9 +721,13 @@ function App() {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') tutupHasilEdit(); };
     window.addEventListener('keydown', onKey);
     skorPertamaRef.current?.focus();
-    sesuaikanSemuaCatatan();
+    // Jangan ukur saat mount: lebar panel belum final (terukur ~26px),
+    // placeholder terlipat berbaris-baris dan scrollHeight terbaca besar.
+    // Ukur satu frame kemudian, saat layout sudah final.
+    const raf = requestAnimationFrame(sesuaikanSemuaCatatan);
     window.addEventListener('resize', sesuaikanSemuaCatatan);
     return () => {
+      cancelAnimationFrame(raf);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', sesuaikanSemuaCatatan);
     };
@@ -2060,11 +2064,11 @@ function App() {
                         <span className={`text-[11px] font-medium ${drafHasil[t.kunci].catatan.length >= 500 ? 'text-red-600' : drafHasil[t.kunci].catatan.length >= 450 ? 'text-amber-600' : 'text-gray-400'}`}>{drafHasil[t.kunci].catatan.length}/500</span>
                       </div>
                       <textarea
-                        ref={(el) => { catatanRefs.current[t.kunci] = el; sesuaikanCatatan(el); }}
+                        ref={(el) => { catatanRefs.current[t.kunci] = el; }}
                         rows={1}
                         maxLength={500}
                         value={drafHasil[t.kunci].catatan}
-                        onChange={(e) => ubahTes(t.kunci, { catatan: e.target.value })}
+                        onChange={(e) => { ubahTes(t.kunci, { catatan: e.target.value }); sesuaikanCatatan(e.currentTarget); }}
                         placeholder="Catatan singkat hasil tes…"
                         className="w-full h-12 px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none text-sm resize-none"
                       />
