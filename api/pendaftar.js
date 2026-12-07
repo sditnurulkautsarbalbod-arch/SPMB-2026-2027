@@ -6,7 +6,7 @@
 // file, bukan field). Dibangun dari baris DB mentah, bukan dari
 // barisKeDashboard (peta dashboard hanya memuat sebagian field).
 import { getSql, ensureTablesOnce, resetTablesReady } from './lib/db.js';
-import { barisKeDashboard } from './lib/map.js';
+import { barisKeDashboard, barisKeHasil } from './lib/map.js';
 import { hapusSemuaDariGas } from './lib/gas.js';
 import { hapusGambar } from './lib/s3.js';
 import * as XLSX from 'xlsx';
@@ -80,6 +80,7 @@ export function buatWorkbookPendaftar(barisDb) {
 export default async (req, res) => {
   try {
     if (req.method === 'DELETE') return hapusSemuaPendaftar(req, res);
+    if (req.method === 'POST') return simpanHasilUjian(req, res);
     if (req.method !== 'GET') {
       return res.status(405).json({ error: 'Method tidak diizinkan.' });
     }
@@ -90,6 +91,13 @@ export default async (req, res) => {
       return res.status(500).json({ error: 'DATABASE_URL belum diatur.' });
     }
     await ensureTablesOnce(sql);
+
+    // ?hasil=1 — daftar hasil ujian semua pendaftar (tab Hasil Ujian).
+    if (req.query.hasil === '1') {
+      const hasil = await sql`SELECT * FROM hasil_ujian ORDER BY updated_at DESC`;
+      return res.status(200).json(hasil.map(barisKeHasil));
+    }
+
     const rows = await sql`SELECT * FROM pendaftar ORDER BY created_at DESC, id DESC`;
 
     if (req.query.format === 'xlsx') {
@@ -108,6 +116,81 @@ export default async (req, res) => {
     return res.status(500).json({ error: 'Terjadi kesalahan server.' });
   }
 };
+
+// POST /api/pendaftar — simpan hasil ujian satu pendaftar (admin).
+// Body: { aksi: 'simpan-hasil', password, pendaftar_id, menulis_nilai,
+// menulis_catatan, wawancara_murid_nilai, wawancara_murid_catatan,
+// wawancara_ortu_nilai, wawancara_ortu_catatan, status_akhir }.
+// Nilai null/kosong = belum dites; status_akhir manual admin.
+// Kata sandi diperiksa SERVER-SIDE seperti Hapus Semua (401 bila salah).
+const STATUS_AKHIR_VALID = ['belum', 'diterima', 'cadangan', 'ditolak'];
+const TES_KUNCI = ['menulis', 'wawancara_murid', 'wawancara_ortu'];
+
+function nilaiHasilValid(v) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0 || n > 100) return 'tidak-valid';
+  return n;
+}
+
+async function simpanHasilUjian(req, res) {
+  let body = req.body;
+  if (typeof body === 'string') {
+    try { body = JSON.parse(body); } catch { body = {}; }
+  }
+  if (!body || body.aksi !== 'simpan-hasil') {
+    return res.status(400).json({ error: 'Aksi tidak dikenal.' });
+  }
+  const adminPassword = process.env.VITE_ADMIN_PASSWORD || '';
+  if (!adminPassword || body.password !== adminPassword) {
+    return res.status(401).json({ error: 'Password login salah.' });
+  }
+  let sql;
+  try {
+    sql = getSql();
+  } catch {
+    return res.status(500).json({ error: 'DATABASE_URL belum diatur.' });
+  }
+  await ensureTablesOnce(sql);
+  const pendaftarId = String(body.pendaftar_id || '').trim();
+  if (!pendaftarId) return res.status(400).json({ error: 'ID pendaftar wajib diisi.' });
+  const ada = await sql`SELECT id FROM pendaftar WHERE id = ${pendaftarId} LIMIT 1`;
+  if (!ada.length) return res.status(404).json({ error: 'Pendaftar tidak ditemukan.' });
+  const statusAkhir = String(body.status_akhir || 'belum');
+  if (!STATUS_AKHIR_VALID.includes(statusAkhir)) {
+    return res.status(400).json({ error: 'Status akhir tidak valid.' });
+  }
+  const nilai = {};
+  const catatan = {};
+  for (const k of TES_KUNCI) {
+    const n = nilaiHasilValid(body[k + '_nilai']);
+    if (n === 'tidak-valid') {
+      return res.status(400).json({ error: 'Nilai harus bilangan bulat 0–100 atau kosong.' });
+    }
+    nilai[k] = n;
+    const c = String(body[k + '_catatan'] ?? '').trim();
+    if (c.length > 200) {
+      return res.status(400).json({ error: 'Catatan maksimal 200 karakter.' });
+    }
+    catatan[k] = c;
+  }
+  const rows = await sql`
+    INSERT INTO hasil_ujian
+      (pendaftar_id, menulis_nilai, menulis_catatan, wawancara_murid_nilai, wawancara_murid_catatan, wawancara_ortu_nilai, wawancara_ortu_catatan, status_akhir, updated_at)
+    VALUES
+      (${pendaftarId}, ${nilai.menulis}, ${catatan.menulis}, ${nilai.wawancara_murid}, ${catatan.wawancara_murid}, ${nilai.wawancara_ortu}, ${catatan.wawancara_ortu}, ${statusAkhir}, NOW())
+    ON CONFLICT (pendaftar_id) DO UPDATE SET
+      menulis_nilai = EXCLUDED.menulis_nilai,
+      menulis_catatan = EXCLUDED.menulis_catatan,
+      wawancara_murid_nilai = EXCLUDED.wawancara_murid_nilai,
+      wawancara_murid_catatan = EXCLUDED.wawancara_murid_catatan,
+      wawancara_ortu_nilai = EXCLUDED.wawancara_ortu_nilai,
+      wawancara_ortu_catatan = EXCLUDED.wawancara_ortu_catatan,
+      status_akhir = EXCLUDED.status_akhir,
+      updated_at = NOW()
+    RETURNING *`;
+  return res.status(200).json(barisKeHasil(rows[0]));
+}
 
 // DELETE /api/pendaftar — hapus SEMUA pendaftar dari Neon, Storage,
 // lalu Sheet + Drive via GAS (aksi 'hapusSemua').
