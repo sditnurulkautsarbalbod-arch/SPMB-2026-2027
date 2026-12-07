@@ -169,8 +169,8 @@ async function simpanHasilUjian(req, res) {
     }
     nilai[k] = n;
     const c = String(body[k + '_catatan'] ?? '').trim();
-    if (c.length > 200) {
-      return res.status(400).json({ error: 'Catatan maksimal 200 karakter.' });
+    if (c.length > 500) {
+      return res.status(400).json({ error: 'Catatan maksimal 500 karakter.' });
     }
     catatan[k] = c;
   }
