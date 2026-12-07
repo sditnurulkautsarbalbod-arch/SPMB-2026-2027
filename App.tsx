@@ -95,7 +95,7 @@ const ITEMS_PER_PAGE = 10; // Jumlah data per halaman
 
 // --- Views Enum ---
 type ViewState = 'form' | 'login' | 'dashboard';
-type AdminTab = 'data' | 'notification' | 'gelombang' | 'pesanWa'; // Tab di dashboard
+type AdminTab = 'data' | 'notification' | 'gelombang'; // Tab di dashboard
 
 function App() {
   // --- View State ---
@@ -146,6 +146,13 @@ function App() {
   const [tampilkanDuplikat, setTampilkanDuplikat] = useState(false);
   const [memeriksaDuplikat, setMemeriksaDuplikat] = useState(false);
   const [ringkasanTerbuka, setRingkasanTerbuka] = useState(true); // Tabel ringkasan terbuka secara bawaan
+
+  // Section lipat di tab Manajemen Notifikasi — semua tertutup secara bawaan
+  const [notifTerbuka, setNotifTerbuka] = useState(false);
+  const [kunciTerbuka, setKunciTerbuka] = useState(false);
+  const [wajibTerbuka, setWajibTerbuka] = useState(false);
+  const [suksesTerbuka, setSuksesTerbuka] = useState(false);
+  const [pesanWaTerbuka, setPesanWaTerbuka] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // --- Notification State ---
@@ -899,13 +906,18 @@ function App() {
   };
 
   // --- Teks Pesan Handlers ---
-  const saveTeksNotifikasi = async () => {
+  // Simpan teks: tanpa argumen = semua kunci; dengan argumen = hanya kunci kelompok itu
+  // (endpoint hanya meng-upsert kunci yang dikirim, kunci lain tidak berubah).
+  const saveTeksNotifikasi = async (kunci?: string[]) => {
+    const teksKirim = kunci
+      ? Object.fromEntries(kunci.map((k) => [k, teksNotifikasi[k] ?? '']))
+      : teksNotifikasi;
     localStorage.setItem(TEKS_KEY, JSON.stringify(teksNotifikasi));
     setIsSavingTeks(true);
     try {
       const response = await fetch('/api/notifikasi', {
         method: 'POST',
-        body: JSON.stringify({ teks: teksNotifikasi }),
+        body: JSON.stringify({ teks: teksKirim }),
         headers: { 'Content-Type': 'application/json' },
       });
       const data = await response.json();
@@ -1264,17 +1276,6 @@ function App() {
             <Layers className="w-4 h-4" />
             Gelombang
           </button>
-          <button
-            onClick={() => setAdminTab('pesanWa')}
-            className={`flex items-center gap-2 px-4 py-3 font-medium text-sm whitespace-nowrap shrink-0 transition-colors border-b-2 -mb-px ${
-              adminTab === 'pesanWa'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            <Send className="w-4 h-4" />
-            Pesan WA
-          </button>
         </div>
 
         {/* Tab Content: Data Pendaftar */}
@@ -1607,235 +1608,394 @@ function App() {
 
         {/* Tab Content: Notification Management */}
         {adminTab === 'notification' && (
-          <>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Settings Panel */}
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-              <h3 className="text-lg font-bold text-gray-800 mb-6 flex items-center gap-2">
-                <Bell className="w-5 h-5 text-primary" />
-                Pengaturan Notifikasi
-              </h3>
+          <div className="space-y-6">
+          {/* Section 1: Pengaturan Notifikasi + Preview Notifikasi */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+              <button
+                onClick={() => setNotifTerbuka(!notifTerbuka)}
+                className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50 transition-colors"
+                title={notifTerbuka ? 'Sembunyikan pengaturan notifikasi' : 'Tampilkan pengaturan notifikasi'}
+              >
+                <span className="font-semibold text-gray-800 flex items-center gap-2">
+                  <Bell className="w-5 h-5 text-primary" />
+                  Pengaturan Notifikasi
+                </span>
+                <ChevronDown className={`w-5 h-5 text-gray-500 transition-transform ${notifTerbuka ? 'rotate-180' : ''}`} />
+              </button>
+              {notifTerbuka && (
+              <div className="p-6 border-t border-gray-200">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Settings Panel */}
+                  <div>
+                    <div className="space-y-6">
+                      {/* Toggle Active */}
+                      <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
+                        <div className="flex items-center gap-3">
+                          {notificationSettings.isActive ? (
+                            <Eye className="w-5 h-5 text-green-600" />
+                          ) : (
+                            <EyeOff className="w-5 h-5 text-gray-400" />
+                          )}
+                          <div>
+                            <p className="font-medium text-gray-800">Status Notifikasi</p>
+                            <p className="text-sm text-gray-500">
+                              {notificationSettings.isActive ? 'Aktif - Notifikasi akan muncul' : 'Nonaktif - Tidak ada notifikasi'}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => handleNotificationChange('isActive', !notificationSettings.isActive)}
+                          className={`relative w-14 h-7 rounded-full transition-colors ${
+                            notificationSettings.isActive ? 'bg-green-500' : 'bg-gray-300'
+                          }`}
+                        >
+                          <span className={`absolute top-0.5 left-0.5 w-6 h-6 bg-white rounded-full shadow transition-transform ${
+                            notificationSettings.isActive ? 'translate-x-7' : 'translate-x-0'
+                          }`}></span>
+                        </button>
+                      </div>
 
-              <div className="space-y-6">
-                {/* Toggle Active */}
-                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                  <div className="flex items-center gap-3">
-                    {notificationSettings.isActive ? (
-                      <Eye className="w-5 h-5 text-green-600" />
-                    ) : (
-                      <EyeOff className="w-5 h-5 text-gray-400" />
-                    )}
+                      {/* Type Selection */}
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">Tipe Notifikasi</label>
+                        <div className="grid grid-cols-2 gap-3">
+                          <button
+                            onClick={() => handleNotificationChange('type', 'info')}
+                            className={`p-4 rounded-lg border-2 text-left transition-all ${
+                              notificationSettings.type === 'info'
+                                ? 'border-blue-500 bg-blue-50'
+                                : 'border-gray-200 hover:border-gray-300'
+                            }`}
+                          >
+                            <p className="font-semibold text-gray-800">Info</p>
+                            <p className="text-xs text-gray-500 mt-1">Bisa ditutup, user bisa lanjut mengisi form</p>
+                          </button>
+                          <button
+                            onClick={() => handleNotificationChange('type', 'blocking')}
+                            className={`p-4 rounded-lg border-2 text-left transition-all ${
+                              notificationSettings.type === 'blocking'
+                                ? 'border-red-500 bg-red-50'
+                                : 'border-gray-200 hover:border-gray-300'
+                            }`}
+                          >
+                            <p className="font-semibold text-gray-800">Blocking</p>
+                            <p className="text-xs text-gray-500 mt-1">Tidak bisa ditutup, user tidak bisa mengisi form</p>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Title Input */}
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">Judul Notifikasi</label>
+                        <input
+                          type="text"
+                          value={notificationSettings.title}
+                          onChange={(e) => handleNotificationChange('title', e.target.value)}
+                          placeholder={notificationSettings.type === 'blocking' ? 'Pendaftaran Ditutup' : 'Informasi Penting'}
+                          className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all"
+                        />
+                      </div>
+
+                      {/* Message Input */}
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">Pesan Notifikasi</label>
+                        <textarea
+                          value={notificationSettings.message}
+                          onChange={(e) => handleNotificationChange('message', e.target.value)}
+                          placeholder="Masukkan pesan yang ingin ditampilkan kepada user..."
+                          rows={4}
+                          className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all resize-none"
+                        />
+                      </div>
+
+                      {/* Save Button */}
+                      <button
+                        onClick={saveNotificationSettings}
+                        disabled={isSavingNotification}
+                        className="w-full bg-primary hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-lg shadow-blue-500/30 transition-all flex items-center justify-center gap-2 disabled:opacity-70"
+                      >
+                        {isSavingNotification ? (
+                          <>
+                            <RefreshCw className="w-5 h-5 animate-spin" />
+                            Menyimpan...
+                          </>
+                        ) : (
+                          <>
+                            <Save className="w-5 h-5" />
+                            Simpan Pengaturan
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                  </div>
+
+                  {/* Preview Panel */}
+                  {/* Preview Panel */}
+                  <div className="space-y-6">
                     <div>
-                      <p className="font-medium text-gray-800">Status Notifikasi</p>
-                      <p className="text-sm text-gray-500">
-                        {notificationSettings.isActive ? 'Aktif - Notifikasi akan muncul' : 'Nonaktif - Tidak ada notifikasi'}
-                      </p>
+                      <h3 className="text-lg font-bold text-gray-800 mb-4">Preview Notifikasi</h3>
+                      <NotificationPreview notification={notificationSettings} />
+                    </div>
+
+                    {/* Info Box */}
+                    <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+                      <h4 className="font-semibold text-blue-800 mb-2">Informasi:</h4>
+                      <ul className="text-sm text-blue-700 space-y-1 list-disc pl-4">
+                        <li><strong>Info:</strong> Notifikasi akan muncul saat user membuka halaman form. User dapat menutup notifikasi dan melanjutkan pengisian form.</li>
+                        <li><strong>Blocking:</strong> Notifikasi tidak dapat ditutup dan user tidak bisa mengisi form. Gunakan fitur ini untuk menutup pendaftaran sementara.</li>
+                        <li>Pengaturan disimpan di browser admin. Untuk melihat perubahan di sisi user, pastikan user me-refresh halaman.</li>
+                      </ul>
                     </div>
                   </div>
-                  <button
-                    onClick={() => handleNotificationChange('isActive', !notificationSettings.isActive)}
-                    className={`relative w-14 h-7 rounded-full transition-colors ${
-                      notificationSettings.isActive ? 'bg-green-500' : 'bg-gray-300'
-                    }`}
-                  >
-                    <span className={`absolute top-0.5 left-0.5 w-6 h-6 bg-white rounded-full shadow transition-transform ${
-                      notificationSettings.isActive ? 'translate-x-7' : 'translate-x-0'
-                    }`}></span>
-                  </button>
-                </div>
 
-                {/* Type Selection */}
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">Tipe Notifikasi</label>
-                  <div className="grid grid-cols-2 gap-3">
-                    <button
-                      onClick={() => handleNotificationChange('type', 'info')}
-                      className={`p-4 rounded-lg border-2 text-left transition-all ${
-                        notificationSettings.type === 'info'
-                          ? 'border-blue-500 bg-blue-50'
-                          : 'border-gray-200 hover:border-gray-300'
-                      }`}
-                    >
-                      <p className="font-semibold text-gray-800">Info</p>
-                      <p className="text-xs text-gray-500 mt-1">Bisa ditutup, user bisa lanjut mengisi form</p>
-                    </button>
-                    <button
-                      onClick={() => handleNotificationChange('type', 'blocking')}
-                      className={`p-4 rounded-lg border-2 text-left transition-all ${
-                        notificationSettings.type === 'blocking'
-                          ? 'border-red-500 bg-red-50'
-                          : 'border-gray-200 hover:border-gray-300'
-                      }`}
-                    >
-                      <p className="font-semibold text-gray-800">Blocking</p>
-                      <p className="text-xs text-gray-500 mt-1">Tidak bisa ditutup, user tidak bisa mengisi form</p>
-                    </button>
-                  </div>
                 </div>
-
-                {/* Title Input */}
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">Judul Notifikasi</label>
-                  <input
-                    type="text"
-                    value={notificationSettings.title}
-                    onChange={(e) => handleNotificationChange('title', e.target.value)}
-                    placeholder={notificationSettings.type === 'blocking' ? 'Pendaftaran Ditutup' : 'Informasi Penting'}
-                    className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all"
-                  />
-                </div>
-
-                {/* Message Input */}
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">Pesan Notifikasi</label>
-                  <textarea
-                    value={notificationSettings.message}
-                    onChange={(e) => handleNotificationChange('message', e.target.value)}
-                    placeholder="Masukkan pesan yang ingin ditampilkan kepada user..."
-                    rows={4}
-                    className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all resize-none"
-                  />
-                </div>
-
-                {/* Save Button */}
-                <button
-                  onClick={saveNotificationSettings}
-                  disabled={isSavingNotification}
-                  className="w-full bg-primary hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-lg shadow-blue-500/30 transition-all flex items-center justify-center gap-2 disabled:opacity-70"
-                >
-                  {isSavingNotification ? (
-                    <>
-                      <RefreshCw className="w-5 h-5 animate-spin" />
-                      Menyimpan...
-                    </>
-                  ) : (
-                    <>
-                      <Save className="w-5 h-5" />
-                      Simpan Pengaturan
-                    </>
-                  )}
-                </button>
               </div>
+              )}
             </div>
 
-            {/* Preview Panel */}
-            <div className="space-y-6">
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <h3 className="text-lg font-bold text-gray-800 mb-4">Preview Notifikasi</h3>
-                <NotificationPreview notification={notificationSettings} />
-              </div>
-
-              {/* Info Box */}
-              <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
-                <h4 className="font-semibold text-blue-800 mb-2">Informasi:</h4>
-                <ul className="text-sm text-blue-700 space-y-1 list-disc pl-4">
-                  <li><strong>Info:</strong> Notifikasi akan muncul saat user membuka halaman form. User dapat menutup notifikasi dan melanjutkan pengisian form.</li>
-                  <li><strong>Blocking:</strong> Notifikasi tidak dapat ditutup dan user tidak bisa mengisi form. Gunakan fitur ini untuk menutup pendaftaran sementara.</li>
-                  <li>Pengaturan disimpan di browser admin. Untuk melihat perubahan di sisi user, pastikan user me-refresh halaman.</li>
-                </ul>
-              </div>
-            </div>
-          </div>
-
-          {/* Teks Pesan Pendaftar */}
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mt-6">
-            <h3 className="text-lg font-bold text-gray-800 mb-2 flex items-center gap-2">
-              <Bell className="w-5 h-5 text-primary" />
-              Teks Pesan Pendaftar
-            </h3>
-            <p className="text-sm text-gray-500 mb-6">
-              Teks-teks ini tampil ke orang tua di formulir. Kosongkan sebuah kolom untuk memakai teks bawaan.
-              Perubahan tampil setelah user me-refresh halaman.
-            </p>
-
-            <div className="space-y-8">
-              {/* Kelompok 1: pesan kunci jadwal */}
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <h4 className="font-semibold text-gray-800">Pesan kunci jadwal</h4>
-                  <button
-                    onClick={() => resetKelompokTeks(['jadwal_buka', 'jadwal_tutup', 'jadwal_maaf'])}
-                    className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors text-sm"
-                  >
-                    Kembalikan ke Teks Awal
-                  </button>
-                </div>
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <div className="space-y-4">
-                    {fieldTeks('Gelombang berikutnya dibuka', 'jadwal_buka', 2, 'Gunakan {nama} untuk nama gelombang dan {tanggal} untuk tanggal buka.')}
-                    {fieldTeks('Pendaftaran sudah ditutup', 'jadwal_tutup', 0)}
-                    {fieldTeks('Kalimat penutup modal kunci', 'jadwal_maaf', 2)}
-                  </div>
-                  <JadwalPreview pesanBuka={contohPesanBuka} pesanTutup={teks('jadwal_tutup')} pesanMaaf={teks('jadwal_maaf')} />
-                </div>
-              </div>
-
-              {/* Kelompok 2: kotak WAJIB DIBACA! */}
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <h4 className="font-semibold text-gray-800">Kotak WAJIB DIBACA!</h4>
-                  <button
-                    onClick={() => resetKelompokTeks(['wajib_intro', 'wajib_usia', 'wajib_biaya', 'wajib_biaya_catatan', 'wajib_rekening'])}
-                    className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors text-sm"
-                  >
-                    Kembalikan ke Teks Awal
-                  </button>
-                </div>
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <div className="space-y-4">
-                    {fieldTeks('Teks pembuka', 'wajib_intro', 3)}
-                    {fieldTeks('Syarat usia', 'wajib_usia', 0)}
-                    {fieldTeks('Biaya pendaftaran', 'wajib_biaya', 0)}
-                    {fieldTeks('Catatan biaya', 'wajib_biaya_catatan', 0)}
-                    {fieldTeks('Detail rekening', 'wajib_rekening', 3, 'Satu baris per baris: bank, atas nama, nomor rekening.')}
-                  </div>
-                  <WajibPreview intro={teks('wajib_intro')} usia={teks('wajib_usia')} biaya={teks('wajib_biaya')} biayaCatatan={teks('wajib_biaya_catatan')} rekening={teks('wajib_rekening')} />
-                </div>
-              </div>
-
-              {/* Kelompok 3: modal sukses terkirim */}
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <h4 className="font-semibold text-gray-800">Modal sukses terkirim</h4>
-                  <button
-                    onClick={() => resetKelompokTeks(['sukses_judul', 'sukses_ucapan', 'sukses_langkah1', 'sukses_langkah2', 'sukses_link_grup'])}
-                    className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors text-sm"
-                  >
-                    Kembalikan ke Teks Awal
-                  </button>
-                </div>
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <div className="space-y-4">
-                    {fieldTeks('Judul', 'sukses_judul', 0)}
-                    {fieldTeks('Ucapan terima kasih', 'sukses_ucapan', 2)}
-                    {fieldTeks('Langkah 1 — cek email', 'sukses_langkah1', 2)}
-                    {fieldTeks('Langkah 2 — ajakan grup', 'sukses_langkah2', 0)}
-                    {fieldTeks('Tautan grup WhatsApp', 'sukses_link_grup', 0)}
-                  </div>
-                  <SuksesPreview judul={teks('sukses_judul')} ucapan={teks('sukses_ucapan')} langkah1={teks('sukses_langkah1')} langkah2={teks('sukses_langkah2')} linkGrup={teks('sukses_link_grup')} />
-                </div>
-              </div>
-
+          {/* Section 2: Teks Kunci Jadwal */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
               <button
-                onClick={saveTeksNotifikasi}
-                disabled={isSavingTeks}
-                className="w-full bg-primary hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-lg shadow-blue-500/30 transition-all flex items-center justify-center gap-2 disabled:opacity-70"
+                onClick={() => setKunciTerbuka(!kunciTerbuka)}
+                className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50 transition-colors"
+                title={kunciTerbuka ? 'Sembunyikan teks kunci jadwal' : 'Tampilkan teks kunci jadwal'}
               >
-                {isSavingTeks ? (
-                  <>
-                    <RefreshCw className="w-5 h-5 animate-spin" />
-                    Menyimpan...
-                  </>
-                ) : (
-                  <>
-                    <Save className="w-5 h-5" />
-                    Simpan Teks Pesan
-                  </>
-                )}
+                <span className="font-semibold text-gray-800">Teks Kunci Jadwal</span>
+                <ChevronDown className={`w-5 h-5 text-gray-500 transition-transform ${kunciTerbuka ? 'rotate-180' : ''}`} />
               </button>
+              {kunciTerbuka && (
+              <div className="p-6 border-t border-gray-200">
+                <div>
+                  <div className="flex items-center justify-between gap-3 mb-3">
+                    <span className="text-sm text-gray-500">Teks ini tampil ke orang tua di formulir. Kosongkan sebuah kolom untuk memakai teks bawaan.</span>
+                    <button
+                      onClick={() => resetKelompokTeks(['jadwal_buka', 'jadwal_tutup', 'jadwal_maaf'])}
+                      className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors text-sm shrink-0"
+                    >
+                      Kembalikan ke Teks Awal
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div className="space-y-4">
+                      {fieldTeks('Gelombang berikutnya dibuka', 'jadwal_buka', 2, 'Gunakan {nama} untuk nama gelombang dan {tanggal} untuk tanggal buka.')}
+                      {fieldTeks('Pendaftaran sudah ditutup', 'jadwal_tutup', 0)}
+                      {fieldTeks('Kalimat penutup modal kunci', 'jadwal_maaf', 2)}
+                    </div>
+                    <JadwalPreview pesanBuka={contohPesanBuka} pesanTutup={teks('jadwal_tutup')} pesanMaaf={teks('jadwal_maaf')} />
+
+                  </div>
+                  <button
+                    onClick={() => saveTeksNotifikasi(['jadwal_buka', 'jadwal_tutup', 'jadwal_maaf'])}
+                    disabled={isSavingTeks}
+                    className="w-full bg-primary hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-lg shadow-blue-500/30 transition-all flex items-center justify-center gap-2 disabled:opacity-70 mt-6"
+                  >
+                    {isSavingTeks ? (
+                      <>
+                        <RefreshCw className="w-5 h-5 animate-spin" />
+                        Menyimpan...
+                      </>
+                    ) : (
+                      <>
+                        <Save className="w-5 h-5" />
+                        Simpan Teks Pesan
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+              )}
+            </div>
+
+          {/* Section 3: Kotak WAJIB DIBACA! */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+              <button
+                onClick={() => setWajibTerbuka(!wajibTerbuka)}
+                className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50 transition-colors"
+                title={wajibTerbuka ? 'Sembunyikan kotak WAJIB DIBACA!' : 'Tampilkan kotak WAJIB DIBACA!'}
+              >
+                <span className="font-semibold text-gray-800">Kotak WAJIB DIBACA!</span>
+                <ChevronDown className={`w-5 h-5 text-gray-500 transition-transform ${wajibTerbuka ? 'rotate-180' : ''}`} />
+              </button>
+              {wajibTerbuka && (
+              <div className="p-6 border-t border-gray-200">
+                <div>
+                  <div className="flex items-center justify-end mb-3">
+                    <button
+                      onClick={() => resetKelompokTeks(['wajib_intro', 'wajib_usia', 'wajib_biaya', 'wajib_biaya_catatan', 'wajib_rekening'])}
+                      className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors text-sm"
+                    >
+                      Kembalikan ke Teks Awal
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div className="space-y-4">
+                      {fieldTeks('Teks pembuka', 'wajib_intro', 3)}
+                      {fieldTeks('Syarat usia', 'wajib_usia', 0)}
+                      {fieldTeks('Biaya pendaftaran', 'wajib_biaya', 0)}
+                      {fieldTeks('Catatan biaya', 'wajib_biaya_catatan', 0)}
+                      {fieldTeks('Detail rekening', 'wajib_rekening', 3, 'Satu baris per baris: bank, atas nama, nomor rekening.')}
+                    </div>
+                    <WajibPreview intro={teks('wajib_intro')} usia={teks('wajib_usia')} biaya={teks('wajib_biaya')} biayaCatatan={teks('wajib_biaya_catatan')} rekening={teks('wajib_rekening')} />
+
+                  </div>
+                  <button
+                    onClick={() => saveTeksNotifikasi(['wajib_intro', 'wajib_usia', 'wajib_biaya', 'wajib_biaya_catatan', 'wajib_rekening'])}
+                    disabled={isSavingTeks}
+                    className="w-full bg-primary hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-lg shadow-blue-500/30 transition-all flex items-center justify-center gap-2 disabled:opacity-70 mt-6"
+                  >
+                    {isSavingTeks ? (
+                      <>
+                        <RefreshCw className="w-5 h-5 animate-spin" />
+                        Menyimpan...
+                      </>
+                    ) : (
+                      <>
+                        <Save className="w-5 h-5" />
+                        Simpan Teks Pesan
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+              )}
+            </div>
+
+          {/* Section 4: Modal sukses terkirim */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+              <button
+                onClick={() => setSuksesTerbuka(!suksesTerbuka)}
+                className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50 transition-colors"
+                title={suksesTerbuka ? 'Sembunyikan modal sukses terkirim' : 'Tampilkan modal sukses terkirim'}
+              >
+                <span className="font-semibold text-gray-800">Modal sukses terkirim</span>
+                <ChevronDown className={`w-5 h-5 text-gray-500 transition-transform ${suksesTerbuka ? 'rotate-180' : ''}`} />
+              </button>
+              {suksesTerbuka && (
+              <div className="p-6 border-t border-gray-200">
+                <div>
+                  <div className="flex items-center justify-end mb-3">
+                    <button
+                      onClick={() => resetKelompokTeks(['sukses_judul', 'sukses_ucapan', 'sukses_langkah1', 'sukses_langkah2', 'sukses_link_grup'])}
+                      className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors text-sm"
+                    >
+                      Kembalikan ke Teks Awal
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div className="space-y-4">
+                      {fieldTeks('Judul', 'sukses_judul', 0)}
+                      {fieldTeks('Ucapan terima kasih', 'sukses_ucapan', 2)}
+                      {fieldTeks('Langkah 1 — cek email', 'sukses_langkah1', 2)}
+                      {fieldTeks('Langkah 2 — ajakan grup', 'sukses_langkah2', 0)}
+                      {fieldTeks('Tautan grup WhatsApp', 'sukses_link_grup', 0)}
+                    </div>
+                    <SuksesPreview judul={teks('sukses_judul')} ucapan={teks('sukses_ucapan')} langkah1={teks('sukses_langkah1')} langkah2={teks('sukses_langkah2')} linkGrup={teks('sukses_link_grup')} />
+
+                  </div>
+                  <button
+                    onClick={() => saveTeksNotifikasi(['sukses_judul', 'sukses_ucapan', 'sukses_langkah1', 'sukses_langkah2', 'sukses_link_grup'])}
+                    disabled={isSavingTeks}
+                    className="w-full bg-primary hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-lg shadow-blue-500/30 transition-all flex items-center justify-center gap-2 disabled:opacity-70 mt-6"
+                  >
+                    {isSavingTeks ? (
+                      <>
+                        <RefreshCw className="w-5 h-5 animate-spin" />
+                        Menyimpan...
+                      </>
+                    ) : (
+                      <>
+                        <Save className="w-5 h-5" />
+                        Simpan Teks Pesan
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+              )}
+            </div>
+
+          {/* Section 5: Pesan WA (pindahan dari tab Pesan WA) */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+              <button
+                onClick={() => setPesanWaTerbuka(!pesanWaTerbuka)}
+                className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50 transition-colors"
+                title={pesanWaTerbuka ? 'Sembunyikan pesan WA' : 'Tampilkan pesan WA'}
+              >
+                <span className="font-semibold text-gray-800 flex items-center gap-2">
+                  <Send className="w-5 h-5 text-primary" />
+                  Pesan WA
+                </span>
+                <ChevronDown className={`w-5 h-5 text-gray-500 transition-transform ${pesanWaTerbuka ? 'rotate-180' : ''}`} />
+              </button>
+              {pesanWaTerbuka && (
+              <div className="p-6 border-t border-gray-200">
+                <p className="text-sm text-gray-500 mb-6">
+                  Pesan ini terisi otomatis saat nomor WA pendaftar diklik di tabel.
+                  Gunakan <code className="bg-gray-100 px-1 rounded">{'{nama}'}</code> untuk nama anak
+                  dan <code className="bg-gray-100 px-1 rounded">{'{linkGrup}'}</code> untuk tautan grup.
+                  Kosongkan tautan grup untuk menghilangkan ajakan bergabung.
+                </p>
+
+                <div className="space-y-5">
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">Teks Pesan</label>
+                    <textarea
+                      value={pesanWa.pesan}
+                      onChange={(e) => setPesanWa(prev => ({ ...prev, pesan: e.target.value }))}
+                      rows={9}
+                      className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none text-sm whitespace-pre-wrap"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">Tautan Grup WhatsApp</label>
+                    <input
+                      type="text"
+                      value={pesanWa.linkGrup}
+                      onChange={(e) => setPesanWa(prev => ({ ...prev, linkGrup: e.target.value }))}
+                      placeholder="https://chat.whatsapp.com/..."
+                      className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">Pratinjau (nama contoh: Ahmad)</label>
+                    <div className="p-4 bg-green-50 border border-green-200 rounded-lg text-sm text-gray-800 whitespace-pre-wrap break-words">
+                      {terapkanTemplateWa(pesanWa.pesan, 'Ahmad', pesanWa.linkGrup)}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <button
+                      onClick={savePesanWa}
+                      disabled={isSavingPesanWa}
+                      className="flex-1 bg-primary hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-lg shadow-blue-500/30 transition-all flex items-center justify-center gap-2 disabled:opacity-70"
+                    >
+                      {isSavingPesanWa ? (
+                        <>
+                          <RefreshCw className="w-5 h-5 animate-spin" />
+                          Menyimpan...
+                        </>
+                      ) : (
+                        <>
+                          <Save className="w-5 h-5" />
+                          Simpan Pengaturan Pesan WA
+                        </>
+                      )}
+                    </button>
+                    <button
+                      onClick={() => setPesanWa(INITIAL_PESAN_WA)}
+                      className="px-5 py-3 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors"
+                    >
+                      Kembalikan ke Teks Awal
+                    </button>
+                  </div>
+                </div>
+              </div>
+              )}
             </div>
           </div>
-          </>
         )}
 
         {/* Tab Content: Gelombang */}
@@ -1907,77 +2067,6 @@ function App() {
                 </>
               )}
             </button>
-          </div>
-        )}
-
-        {adminTab === 'pesanWa' && (
-          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-            <h3 className="text-lg font-bold text-gray-800 mb-2 flex items-center gap-2">
-              <Send className="w-5 h-5 text-primary" />
-              Pengaturan Pesan WhatsApp
-            </h3>
-            <p className="text-sm text-gray-500 mb-6">
-              Pesan ini terisi otomatis saat nomor WA pendaftar diklik di tabel.
-              Gunakan <code className="bg-gray-100 px-1 rounded">{'{nama}'}</code> untuk nama anak
-              dan <code className="bg-gray-100 px-1 rounded">{'{linkGrup}'}</code> untuk tautan grup.
-              Kosongkan tautan grup untuk menghilangkan ajakan bergabung.
-            </p>
-
-            <div className="space-y-5">
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">Teks Pesan</label>
-                <textarea
-                  value={pesanWa.pesan}
-                  onChange={(e) => setPesanWa(prev => ({ ...prev, pesan: e.target.value }))}
-                  rows={9}
-                  className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none text-sm whitespace-pre-wrap"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">Tautan Grup WhatsApp</label>
-                <input
-                  type="text"
-                  value={pesanWa.linkGrup}
-                  onChange={(e) => setPesanWa(prev => ({ ...prev, linkGrup: e.target.value }))}
-                  placeholder="https://chat.whatsapp.com/..."
-                  className="w-full px-4 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">Pratinjau (nama contoh: Ahmad)</label>
-                <div className="p-4 bg-green-50 border border-green-200 rounded-lg text-sm text-gray-800 whitespace-pre-wrap break-words">
-                  {terapkanTemplateWa(pesanWa.pesan, 'Ahmad', pesanWa.linkGrup)}
-                </div>
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-3">
-                <button
-                  onClick={savePesanWa}
-                  disabled={isSavingPesanWa}
-                  className="flex-1 bg-primary hover:bg-blue-700 text-white font-bold py-3 rounded-lg shadow-lg shadow-blue-500/30 transition-all flex items-center justify-center gap-2 disabled:opacity-70"
-                >
-                  {isSavingPesanWa ? (
-                    <>
-                      <RefreshCw className="w-5 h-5 animate-spin" />
-                      Menyimpan...
-                    </>
-                  ) : (
-                    <>
-                      <Save className="w-5 h-5" />
-                      Simpan Pengaturan Pesan WA
-                    </>
-                  )}
-                </button>
-                <button
-                  onClick={() => setPesanWa(INITIAL_PESAN_WA)}
-                  className="px-5 py-3 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium transition-colors"
-                >
-                  Kembalikan ke Teks Awal
-                </button>
-              </div>
-            </div>
           </div>
         )}
 
@@ -2112,7 +2201,6 @@ function App() {
             { id: 'data', label: 'Pendaftar', icon: Database },
             { id: 'notification', label: 'Notifikasi', icon: Bell },
             { id: 'gelombang', label: 'Gelombang', icon: Layers },
-            { id: 'pesanWa', label: 'Pesan WA', icon: Send },
           ] as const).map((item) => {
             const aktif = adminTab === item.id;
             const Ikon = item.icon;
