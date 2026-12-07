@@ -148,6 +148,19 @@ function App() {
   const [bidangTakValid, setBidangTakValid] = useState<string[]>([]);
   const hasilSearchRef = useRef<HTMLInputElement>(null);
   const skorPertamaRef = useRef<HTMLInputElement>(null);
+  // Kotak catatan penguji: mulai 48px (= tinggi kotak Nilai), membesar
+  // sendiri sampai 280px mengikuti ketikan. rows=1 supaya ukuran awal
+  // dihitung dari 1 baris, bukan bawaan browser 2 baris.
+  const catatanRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+  const sesuaikanCatatan = (el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, 48), 280)}px`;
+    el.style.overflowY = el.scrollHeight > 280 ? 'auto' : 'hidden';
+  };
+  const sesuaikanSemuaCatatan = () => {
+    Object.values(catatanRefs.current).forEach(sesuaikanCatatan);
+  };
   const [hapusPendaftar, setHapusPendaftar] = useState<SubmittedStudentData | null>(null);
   const [menghapusPendaftar, setMenghapusPendaftar] = useState(false);
   const [tampilkanHapusSemua, setTampilkanHapusSemua] = useState(false);
@@ -708,7 +721,12 @@ function App() {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') tutupHasilEdit(); };
     window.addEventListener('keydown', onKey);
     skorPertamaRef.current?.focus();
-    return () => window.removeEventListener('keydown', onKey);
+    sesuaikanSemuaCatatan();
+    window.addEventListener('resize', sesuaikanSemuaCatatan);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', sesuaikanSemuaCatatan);
+    };
   }, [hasilEdit]);
 
   // --- Hapus Pendaftar (dashboard) ---
@@ -2015,41 +2033,41 @@ function App() {
                       <span className="font-semibold text-gray-800">{t.label}</span>
                     </div>
                     <p className="text-xs text-gray-500 mb-3">{t.deskripsi}</p>
-                    <div className="flex gap-3">
-                      <div className="shrink-0">
-                        <label className="block text-xs font-semibold text-gray-600 mb-1">Nilai</label>
-                        <input
-                          ref={i === 0 ? skorPertamaRef : undefined}
-                          type="number"
-                          min={0}
-                          max={100}
-                          step={1}
-                          value={drafHasil[t.kunci].nilai ?? ''}
-                          onChange={(e) => {
-                            const v = e.target.value;
-                            ubahTes(t.kunci, { nilai: v === '' ? null : Number(v) });
-                            if (bidangTakValid.includes(t.kunci)) setBidangTakValid(bidangTakValid.filter((k) => k !== t.kunci));
-                          }}
-                          placeholder="—"
-                          className={`w-24 px-3 py-2 rounded-lg border text-center font-extrabold text-[17px] outline-none focus:ring-2 transition-all ${
-                            bidangTakValid.includes(t.kunci)
-                              ? 'border-red-500 focus:ring-red-200'
-                              : 'border-gray-300 focus:ring-primary focus:border-transparent'
-                          }`}
-                        />
-                        <div className="text-[11px] text-gray-400 mt-1 text-center">0–100, kosongkan bila belum dites</div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">Nilai</label>
+                      <input
+                        ref={i === 0 ? skorPertamaRef : undefined}
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={drafHasil[t.kunci].nilai ?? ''}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          ubahTes(t.kunci, { nilai: v === '' ? null : Number(v) });
+                          if (bidangTakValid.includes(t.kunci)) setBidangTakValid(bidangTakValid.filter((k) => k !== t.kunci));
+                        }}
+                        placeholder="—"
+                        className={`w-24 h-12 px-3 rounded-lg border text-center font-extrabold text-[17px] outline-none focus:ring-2 transition-all ${
+                          bidangTakValid.includes(t.kunci)
+                            ? 'border-red-500 focus:ring-red-200'
+                            : 'border-gray-300 focus:ring-primary focus:border-transparent'
+                        }`}
+                      />
+                      <div className="text-[11px] text-gray-400 mt-1">0–100, kosongkan bila belum dites</div>
+                      <div className="flex items-center justify-between mt-3 mb-1">
+                        <label className="block text-xs font-semibold text-gray-600">Catatan penguji</label>
+                        <span className={`text-[11px] font-medium ${drafHasil[t.kunci].catatan.length >= 500 ? 'text-red-600' : drafHasil[t.kunci].catatan.length >= 450 ? 'text-amber-600' : 'text-gray-400'}`}>{drafHasil[t.kunci].catatan.length}/500</span>
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <label className="block text-xs font-semibold text-gray-600 mb-1">Catatan penguji</label>
-                        <textarea
-                          rows={2}
-                          maxLength={200}
-                          value={drafHasil[t.kunci].catatan}
-                          onChange={(e) => ubahTes(t.kunci, { catatan: e.target.value })}
-                          placeholder="Catatan singkat hasil tes…"
-                          className="w-full px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none text-sm resize-y min-h-[40px]"
-                        />
-                      </div>
+                      <textarea
+                        ref={(el) => { catatanRefs.current[t.kunci] = el; sesuaikanCatatan(el); }}
+                        rows={1}
+                        maxLength={500}
+                        value={drafHasil[t.kunci].catatan}
+                        onChange={(e) => ubahTes(t.kunci, { catatan: e.target.value })}
+                        placeholder="Catatan singkat hasil tes…"
+                        className="w-full h-12 px-3 py-2 rounded-lg border border-gray-300 focus:ring-2 focus:ring-primary focus:border-transparent outline-none text-sm resize-none"
+                      />
                     </div>
                   </div>
                 ))}
