@@ -3,7 +3,7 @@ import {
   User, MapPin, Users, Smartphone, Send, Save,
   Settings, Lock, LogOut, ExternalLink, ArrowLeft, RefreshCw,
   ChevronLeft, ChevronRight, ChevronDown, Bell, Database, Eye, EyeOff,
-  Search, X, Layers, Trash2, Copy, Download
+  Search, X, Layers, Trash2, Copy, Download, CalendarClock, Megaphone, CheckCircle2
 } from 'lucide-react';
 import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, PesanWaSettings, getGelombang, Gelombang, DI_LUAR_GELOMBANG, statusJadwalGelombang, formatTanggalID, terapkanLainnya, validasiLainnya } from './types';
 import { TEKS_DEFAULT, terapkanTemplateJadwal } from './api/lib/teks.js';
@@ -1761,7 +1761,10 @@ function App() {
                 className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50 transition-colors"
                 title={kunciTerbuka ? 'Sembunyikan teks kunci jadwal' : 'Tampilkan teks kunci jadwal'}
               >
-                <span className="font-semibold text-gray-800">Teks Kunci Jadwal</span>
+                <span className="font-semibold text-gray-800 flex items-center gap-2">
+                  <CalendarClock className="w-5 h-5 text-primary" />
+                  Teks Kunci Jadwal
+                </span>
                 <ChevronDown className={`w-5 h-5 text-gray-500 transition-transform ${kunciTerbuka ? 'rotate-180' : ''}`} />
               </button>
               {kunciTerbuka && (
@@ -1814,7 +1817,10 @@ function App() {
                 className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50 transition-colors"
                 title={wajibTerbuka ? 'Sembunyikan kotak WAJIB DIBACA!' : 'Tampilkan kotak WAJIB DIBACA!'}
               >
-                <span className="font-semibold text-gray-800">Kotak WAJIB DIBACA!</span>
+                <span className="font-semibold text-gray-800 flex items-center gap-2">
+                  <Megaphone className="w-5 h-5 text-primary" />
+                  Kotak WAJIB DIBACA!
+                </span>
                 <ChevronDown className={`w-5 h-5 text-gray-500 transition-transform ${wajibTerbuka ? 'rotate-180' : ''}`} />
               </button>
               {wajibTerbuka && (
@@ -1868,7 +1874,10 @@ function App() {
                 className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50 transition-colors"
                 title={suksesTerbuka ? 'Sembunyikan modal sukses terkirim' : 'Tampilkan modal sukses terkirim'}
               >
-                <span className="font-semibold text-gray-800">Modal sukses terkirim</span>
+                <span className="font-semibold text-gray-800 flex items-center gap-2">
+                  <CheckCircle2 className="w-5 h-5 text-primary" />
+                  Modal sukses terkirim
+                </span>
                 <ChevronDown className={`w-5 h-5 text-gray-500 transition-transform ${suksesTerbuka ? 'rotate-180' : ''}`} />
               </button>
               {suksesTerbuka && (
