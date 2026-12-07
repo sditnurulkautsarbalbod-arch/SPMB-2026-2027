@@ -1584,7 +1584,25 @@ function App() {
                 </button>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              {/* Filter gelombang: dropdown di HP (1C), chip tetap di desktop */}
+              <div className="flex items-center gap-2 md:hidden">
+                <label htmlFor="filter-gelombang" className="text-sm font-medium text-gray-600 whitespace-nowrap">Tampilkan:</label>
+                <select
+                  id="filter-gelombang"
+                  value={gelombangFilter}
+                  onChange={(e) => { setGelombangFilter(e.target.value); setCurrentPage(1); }}
+                  className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                >
+                  <option value="semua">Semua Gelombang</option>
+                  {daftarGelombang.map((g) => (
+                    <option key={g.id} value={g.nama}>{g.nama}</option>
+                  ))}
+                </select>
+                <span className="text-xs text-gray-500 whitespace-nowrap">
+                  {filteredSubmissions.length} dari {submissions.length} pendaftar
+                </span>
+              </div>
+              <div className="hidden md:flex flex-wrap items-center gap-2">
                 {['semua', ...daftarGelombang.map(g => g.nama)].map((f) => (
                   <button
                     key={f}
@@ -1677,7 +1695,7 @@ function App() {
                     <tr>
                       <th className="px-6 py-4 whitespace-nowrap">No</th>
                       <th className="px-6 py-4 whitespace-nowrap">Tanggal Pendaftar</th>
-                      <th className="px-6 py-4 whitespace-nowrap">Gelombang</th>
+                      <th className="px-6 py-4 whitespace-nowrap hidden md:table-cell">Gelombang</th>
                       <th className="px-6 py-4 whitespace-nowrap">Nama Lengkap</th>
                       <th className="px-6 py-4 whitespace-nowrap">Jenis Kelamin</th>
                       <th className="px-6 py-4 whitespace-nowrap">Nama Ayah</th>
@@ -1728,7 +1746,7 @@ function App() {
                           <tr key={data.id} className="hover:bg-gray-50 transition-colors">
                             <td className="px-6 py-4 whitespace-nowrap text-gray-500">{indexOfFirstItem + index + 1}</td>
                             <td className="px-6 py-4 whitespace-nowrap text-gray-600">{data.tanggalPendaftaran ? data.tanggalPendaftaran.split('T')[0] : '-'}</td>
-                            <td className="px-6 py-4 whitespace-nowrap">
+                            <td className="px-6 py-4 whitespace-nowrap hidden md:table-cell">
                               {gelombang === DI_LUAR_GELOMBANG ? (
                                 <span className="text-gray-400">–</span>
                               ) : (
@@ -1808,26 +1826,31 @@ function App() {
 
               {/* Pagination Controls */}
             {filteredSubmissions.length > 0 && (
-              <div className="bg-white px-6 py-4 border-t border-gray-200 flex items-center justify-between">
+              <div className="bg-white px-6 py-4 border-t border-gray-200 flex items-center justify-between gap-3">
                   <span className="text-sm text-gray-500">
-                    Menampilkan <span className="font-medium text-gray-900">{indexOfFirstItem + 1}</span> - <span className="font-medium text-gray-900">{Math.min(indexOfLastItem, filteredSubmissions.length)}</span> dari <span className="font-medium text-gray-900">{filteredSubmissions.length}</span> data
+                    <span className="md:hidden">
+                      <span className="font-medium text-gray-900">{indexOfFirstItem + 1}–{Math.min(indexOfLastItem, filteredSubmissions.length)}</span> dari <span className="font-medium text-gray-900">{filteredSubmissions.length}</span>
+                    </span>
+                    <span className="hidden md:inline">
+                      Menampilkan <span className="font-medium text-gray-900">{indexOfFirstItem + 1}</span> - <span className="font-medium text-gray-900">{Math.min(indexOfLastItem, filteredSubmissions.length)}</span> dari <span className="font-medium text-gray-900">{filteredSubmissions.length}</span> data
+                    </span>
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       onClick={handlePrevPage}
                       disabled={currentPage === 1}
-                      className="p-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                      className="w-10 h-10 md:w-auto md:h-auto md:p-2 flex items-center justify-center border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                       title="Halaman Sebelumnya"
                     >
                       <ChevronLeft className="w-4 h-4 text-gray-600" />
                     </button>
-                    <div className="px-4 py-2 bg-gray-100 rounded-lg text-sm font-medium text-gray-700">
+                    <div className="hidden md:block px-4 py-2 bg-gray-100 rounded-lg text-sm font-medium text-gray-700">
                       Halaman {currentPage} dari {totalPages}
                     </div>
                     <button
                       onClick={handleNextPage}
                       disabled={currentPage === totalPages}
-                      className="p-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                      className="w-10 h-10 md:w-auto md:h-auto md:p-2 flex items-center justify-center border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                       title="Halaman Selanjutnya"
                     >
                       <ChevronRight className="w-4 h-4 text-gray-600" />
