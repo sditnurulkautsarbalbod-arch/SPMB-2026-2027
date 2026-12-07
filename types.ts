@@ -247,6 +247,48 @@ export const terapkanLainnya = (data: StudentFormData): StudentFormData => {
   return out;
 };
 
+// Hasil ujian calon murid (tab "Hasil Ujian" di dashboard admin).
+// Satu baris per pendaftar: nilai 0–100 + catatan singkat per tes,
+// status akhir diputuskan admin secara manual (bukan dari nilai).
+export type StatusAkhir = 'belum' | 'diterima' | 'cadangan' | 'ditolak';
+
+export interface TesHasil {
+  nilai: number | null; // null = belum dites (beda dari 0)
+  catatan: string; // maks 200 karakter
+}
+
+export interface HasilUjian {
+  pendaftarId: string;
+  menulis: TesHasil;
+  wawancaraMurid: TesHasil;
+  wawancaraOrtu: TesHasil;
+  statusAkhir: StatusAkhir;
+}
+
+export const STATUS_AKHIR_LABEL: Record<StatusAkhir, string> = {
+  belum: 'Belum Diputuskan',
+  diterima: 'Diterima',
+  cadangan: 'Cadangan',
+  ditolak: 'Tidak Diterima',
+};
+
+// Tiga tes ujian, urutan tampil di tabel dan panel isi.
+// label = nama lengkap (panel), labelTabel = nama pendek (kolom tabel).
+export const TES_UJIAN: { kunci: 'menulis' | 'wawancaraMurid' | 'wawancaraOrtu'; label: string; labelTabel: string; deskripsi: string }[] = [
+  { kunci: 'menulis', label: 'Tes Menulis', labelTabel: 'Tes Menulis', deskripsi: 'Menulis huruf, kata, dan kalimat sederhana.' },
+  { kunci: 'wawancaraMurid', label: 'Wawancara Calon Murid', labelTabel: 'Wawancara Murid', deskripsi: 'Kemandirian, keberanian, dan kesiapan belajar anak.' },
+  { kunci: 'wawancaraOrtu', label: 'Wawancara Orang Tua', labelTabel: 'Wawancara Orang Tua', deskripsi: 'Komitmen orang tua dan keselarasan visi dengan sekolah.' },
+];
+
+// Baris hasil kosong untuk satu pendaftar (belum ada tes yang diisi).
+export const hasilKosong = (pendaftarId: string): HasilUjian => ({
+  pendaftarId,
+  menulis: { nilai: null, catatan: '' },
+  wawancaraMurid: { nilai: null, catatan: '' },
+  wawancaraOrtu: { nilai: null, catatan: '' },
+  statusAkhir: 'belum',
+});
+
 // Error bila field = "Lainnya" tapi kolom ketikannya kosong.
 export const validasiLainnya = (data: StudentFormData): Record<string, string> => {
   const errs: Record<string, string> = {};
