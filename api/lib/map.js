@@ -80,6 +80,18 @@ export function barisKePayload(row) {
 // Baris DB -> bentuk JSON yang diharapkan dashboard
 // (key sama seperti doGet GAS). nik + tanggalLahir disertakan untuk
 // pindai duplikat (NIK sama, dan nama + tanggal lahir sama).
+// Baris hasil_ujian -> bentuk JSON yang diharapkan dashboard tab Hasil Ujian.
+// Nilai NULL = belum dites (bukan 0); catatan '' bila kosong.
+export function barisKeHasil(row) {
+  return {
+    pendaftarId: String(row.pendaftar_id),
+    menulis: { nilai: row.menulis_nilai ?? null, catatan: row.menulis_catatan ?? '' },
+    wawancaraMurid: { nilai: row.wawancara_murid_nilai ?? null, catatan: row.wawancara_murid_catatan ?? '' },
+    wawancaraOrtu: { nilai: row.wawancara_ortu_nilai ?? null, catatan: row.wawancara_ortu_catatan ?? '' },
+    statusAkhir: row.status_akhir || 'belum',
+  };
+}
+
 export function barisKeDashboard(row) {
   return {
     id: row.id,
