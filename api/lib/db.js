@@ -79,6 +79,22 @@ async function ensureTables(sql) {
     sync_status TEXT NOT NULL DEFAULT 'pending',
     sync_error TEXT NOT NULL DEFAULT ''
   )`;
+  // Hasil ujian calon murid — satu baris per pendaftar (kunci pendaftar_id).
+  // Nilai NULL = belum dites (beda dari 0); status_akhir diputuskan admin
+  // secara manual, bukan dari nilai. REFERENCES ... ON DELETE CASCADE:
+  // hapus pendaftar (per baris maupun Hapus Semua) ikut menghapus hasil
+  // ujiannya, tanpa mengubah alur hapus yang sudah ada.
+  await sql`CREATE TABLE IF NOT EXISTS hasil_ujian (
+    pendaftar_id TEXT PRIMARY KEY REFERENCES pendaftar(id) ON DELETE CASCADE,
+    menulis_nilai INTEGER,
+    menulis_catatan TEXT NOT NULL DEFAULT '',
+    wawancara_murid_nilai INTEGER,
+    wawancara_murid_catatan TEXT NOT NULL DEFAULT '',
+    wawancara_ortu_nilai INTEGER,
+    wawancara_ortu_catatan TEXT NOT NULL DEFAULT '',
+    status_akhir TEXT NOT NULL DEFAULT 'belum',
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`;
   // Pengaturan notifikasi — satu baris (id=1), sumber kebenaran tunggal.
   // Endpoint getNotification/saveNotification di GAS tidak lagi dipakai.
   await sql`CREATE TABLE IF NOT EXISTS pengaturan (
