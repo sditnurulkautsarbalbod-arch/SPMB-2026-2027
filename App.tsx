@@ -2593,9 +2593,17 @@ function App() {
 
         {/* Submit Action */}
         <div className="mt-8 flex flex-col items-center justify-center gap-4">
-          <p className="text-sm font-semibold text-red-600 text-center max-w-2xl">
-            Perhatian, Panitia berhak membatalkan pendaftaran apabila di kemudian hari ditemukan bahwa data atau informasi yang diberikan tidak benar, tidak lengkap, atau tidak sesuai dengan kondisi yang sebenarnya.
-          </p>
+          <div className="flex w-full items-start gap-3 rounded-xl border-[1.5px] border-[#d92d20] bg-[#fef3f2] px-4 py-3.5">
+            <span aria-hidden="true" className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#d92d20] text-white">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 5v9" />
+                <path d="M12 18.5v.5" />
+              </svg>
+            </span>
+            <p className="m-0 text-left text-[0.95rem] font-semibold leading-[1.55] text-[#b42318]">
+              Perhatian, Panitia berhak membatalkan pendaftaran apabila di kemudian hari ditemukan bahwa data atau informasi yang diberikan tidak benar, tidak lengkap, atau tidak sesuai dengan kondisi yang sebenarnya.
+            </p>
+          </div>
           <button 
             type="submit" 
             className="bg-primary hover:bg-secondary text-white px-12 py-3 rounded-xl font-bold text-lg shadow-lg shadow-blue-500/30 transition-all transform hover:-translate-y-1 flex items-center justify-center gap-2 w-full md:w-auto"
