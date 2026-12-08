@@ -5,6 +5,8 @@ import {
   ChevronLeft, ChevronRight, ChevronDown, Bell, Database, Eye, EyeOff,
   Search, X, Layers, Trash2, Copy, Download, CalendarClock, Megaphone, CheckCircle2, GraduationCap
 } from 'lucide-react';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { INITIAL_STATE, OPTIONS, StudentFormData, SubmittedStudentData, NotificationSettings, INITIAL_NOTIFICATION, PesanWaSettings, getGelombang, Gelombang, DI_LUAR_GELOMBANG, statusJadwalGelombang, formatTanggalID, terapkanLainnya, validasiLainnya, HasilUjian, TesHasil, StatusAkhir, STATUS_AKHIR_LABEL, TES_UJIAN, hasilKosong } from './types';
 import { TEKS_DEFAULT, terapkanTemplateJadwal } from './api/lib/teks.js';
 import {
@@ -142,6 +144,8 @@ function App() {
   const [hasilCari, setHasilCari] = useState('');
   const [hasilFilter, setHasilFilter] = useState<'semua' | StatusAkhir | 'belum-lengkap'>('semua');
   const [hasilGelombang, setHasilGelombang] = useState<string>('semua');
+  const [pratinjauPdf, setPratinjauPdf] = useState(false); // Modal pratinjau PDF hasil ujian
+  const [toastPdf, setToastPdf] = useState(''); // Toast sesudah PDF terunduh
   const [hasilEdit, setHasilEdit] = useState<SubmittedStudentData | null>(null);
   const [drafHasil, setDrafHasil] = useState<HasilUjian | null>(null);
   const [menyimpanHasil, setMenyimpanHasil] = useState(false);
@@ -638,6 +642,89 @@ function App() {
       if (hasilFilter === 'belum-lengkap') return jumlahTesTerisi(h) < 3;
       return (h?.statusAkhir ?? 'belum') === hasilFilter;
     });
+
+  // Unduh PDF hasil ujian (1A/2A/3A): isinya = baris terfilter yang sama persis
+  // dengan tabel (gelombang -> chip status -> pencarian); dibuat di browser
+  // dengan jsPDF, tanpa perubahan server. Rata-rata memakai rataRataDraf
+  // (rerata tes yang sudah diisi, 1 desimal) seperti panel Isi Hasil.
+  const SLUG_STATUS_PDF: Record<'semua' | StatusAkhir | 'belum-lengkap', string> = {
+    semua: 'semua-status',
+    diterima: 'diterima',
+    cadangan: 'cadangan',
+    ditolak: 'tidak-diterima',
+    belum: 'belum-diputuskan',
+    'belum-lengkap': 'tes-belum-lengkap',
+  };
+  const LABEL_STATUS_PDF: Record<'semua' | StatusAkhir | 'belum-lengkap', string> = {
+    semua: 'Semua Status',
+    diterima: 'Diterima',
+    cadangan: 'Cadangan',
+    ditolak: 'Tidak Diterima',
+    belum: 'Belum Diputuskan',
+    'belum-lengkap': 'Tes Belum Lengkap',
+  };
+  const namaFilePdfHasil = (): string => {
+    const bagian = ['hasil-ujian'];
+    if (hasilGelombang !== 'semua') bagian.push(hasilGelombang.toLowerCase().replace(/\s+/g, '-'));
+    bagian.push(SLUG_STATUS_PDF[hasilFilter]);
+    return `${bagian.join('-')}.pdf`;
+  };
+  const tanggalUnduhPdf = (): string =>
+    new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  const barisPdfHasil = () =>
+    hasilTersaring.map(({ s, h }, i) => ({
+      no: i + 1,
+      nama: s.namaLengkap,
+      nomor: String(s.id),
+      gelombang: getGelombang(s.tanggalPendaftaran, daftarGelombang),
+      menulis: h?.menulis.nilai ?? '—',
+      wawancaraMurid: h?.wawancaraMurid.nilai ?? '—',
+      wawancaraOrtu: h?.wawancaraOrtu.nilai ?? '—',
+      rataRata: h ? rataRataDraf(h) : '—',
+      status: STATUS_AKHIR_LABEL[h?.statusAkhir ?? 'belum'],
+    }));
+  const unduhPdfHasil = () => {
+    const baris = barisPdfHasil();
+    if (!baris.length) return;
+    const namaFile = namaFilePdfHasil();
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(15);
+    doc.text(`Hasil Ujian — ${LABEL_STATUS_PDF[hasilFilter]}`, 148.5, 14, { align: 'center' });
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.text('SPMB SD IT Nurul Kautsar · Tahun Ajaran 2026/2027', 148.5, 21, { align: 'center' });
+    doc.setFontSize(9);
+    doc.setTextColor(120);
+    doc.text(`${hasilGelombang === 'semua' ? 'Semua Gelombang' : hasilGelombang} · Diunduh ${tanggalUnduhPdf()} · ${baris.length} pendaftar`, 148.5, 27, { align: 'center' });
+    doc.setTextColor(0);
+    autoTable(doc, {
+      startY: 31,
+      head: [['No', 'Nama', 'No. Pendaftaran', 'Gelombang', 'Tes 1', 'Tes 2', 'Tes 3', 'Rata-rata', 'Status Akhir']],
+      body: baris.map((b) => [b.no, b.nama, b.nomor, b.gelombang, b.menulis, b.wawancaraMurid, b.wawancaraOrtu, b.rataRata, b.status]),
+      foot: [[{ content: `Total: ${baris.length} pendaftar`, colSpan: 9 }]],
+      styles: { font: 'helvetica', fontSize: 9 },
+      headStyles: { fillColor: [4, 120, 87], fontSize: 9 },
+      columnStyles: {
+        0: { halign: 'center', cellWidth: 12 },
+        4: { halign: 'center', cellWidth: 16 },
+        5: { halign: 'center', cellWidth: 16 },
+        6: { halign: 'center', cellWidth: 16 },
+        7: { halign: 'center', cellWidth: 18 },
+      },
+    });
+    const totalHalaman = doc.getNumberOfPages();
+    for (let i = 1; i <= totalHalaman; i++) {
+      doc.setPage(i);
+      doc.setFontSize(8);
+      doc.setTextColor(120);
+      doc.text(`Halaman ${i} dari ${totalHalaman}`, 148.5, 200, { align: 'center' });
+    }
+    doc.save(namaFile);
+    setPratinjauPdf(false);
+    setToastPdf(`PDF terunduh: ${namaFile} (${baris.length} pendaftar)`);
+    window.setTimeout(() => setToastPdf(''), 3200);
+  };
 
   const bukaHasilEdit = (s: SubmittedStudentData) => {
     setHasilEdit(s);
@@ -1925,18 +2012,31 @@ function App() {
               </div>
               {/* Filter gelombang (1A + 3A): dropdown di samping pencarian di desktop, full-width di bawah pencarian di HP */}
               <div className="flex items-center gap-2">
-                <label htmlFor="filter-gelombang-hasil" className="text-sm font-medium text-gray-600 whitespace-nowrap">Tampilkan:</label>
-                <select
-                  id="filter-gelombang-hasil"
-                  value={hasilGelombang}
-                  onChange={(e) => setHasilGelombang(e.target.value)}
-                  className="flex-1 md:flex-none px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                <div className="flex items-center gap-2 flex-1 md:flex-none">
+                  <label htmlFor="filter-gelombang-hasil" className="text-sm font-medium text-gray-600 whitespace-nowrap">Tampilkan:</label>
+                  <select
+                    id="filter-gelombang-hasil"
+                    value={hasilGelombang}
+                    onChange={(e) => setHasilGelombang(e.target.value)}
+                    className="flex-1 md:flex-none px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                  >
+                    <option value="semua">Semua Gelombang ({submissions.length})</option>
+                    {daftarGelombang.map((g) => (
+                      <option key={g.id} value={g.nama}>{g.nama} ({hitungGelombang(g.nama)})</option>
+                    ))}
+                  </select>
+                </div>
+                {/* Unduh PDF (1A/2A/3A): mengikuti filter aktif; HP ikon saja (<=640px), desktop ikon + teks */}
+                <button
+                  onClick={() => setPratinjauPdf(true)}
+                  disabled={hasilTersaring.length === 0}
+                  className="h-12 w-12 sm:w-auto shrink-0 px-0 sm:px-[18px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#047857] text-white font-bold text-sm shadow-[0_4px_14px_rgba(4,120,87,0.28)] hover:bg-[#065f46] transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+                  aria-label="Unduh PDF hasil ujian sesuai filter aktif"
+                  title="Unduh PDF"
                 >
-                  <option value="semua">Semua Gelombang ({submissions.length})</option>
-                  {daftarGelombang.map((g) => (
-                    <option key={g.id} value={g.nama}>{g.nama} ({hitungGelombang(g.nama)})</option>
-                  ))}
-                </select>
+                  <Download className="w-[19px] h-[19px] shrink-0" />
+                  <span className="hidden sm:inline">Unduh PDF</span>
+                </button>
               </div>
               <div className="flex flex-wrap gap-2">
                 {CHIP_HASIL.map((c) => (
@@ -1952,6 +2052,10 @@ function App() {
                 ))}
               </div>
             </div>
+
+            {submissions.length > 0 && hasilTersaring.length === 0 && (
+              <p className="text-sm text-gray-500">Tidak ada pendaftar yang cocok dengan filter ini. PDF tidak bisa diunduh untuk hasil kosong.</p>
+            )}
 
             {/* Tabel (desktop) */}
             <div className="hidden md:block bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
@@ -2062,6 +2166,78 @@ function App() {
         )}
 
         {/* Panel Isi/Edit Hasil */}
+        {/* Pratinjau PDF hasil ujian (sebelum unduh) */}
+        {pratinjauPdf && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-black/50" onClick={() => setPratinjauPdf(false)} />
+            <div className="relative bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[85vh] overflow-y-auto">
+              <div className="px-5 pt-5 pb-4 border-b border-gray-100 flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-primary">Pratinjau PDF</div>
+                  <h3 className="text-xl font-extrabold text-gray-800 mt-1">Hasil Ujian — {LABEL_STATUS_PDF[hasilFilter]}</h3>
+                  <div className="text-sm text-gray-500 mt-0.5">SPMB SD IT Nurul Kautsar · Tahun Ajaran 2026/2027</div>
+                  <div className="text-sm text-gray-500">{hasilGelombang === 'semua' ? 'Semua Gelombang' : hasilGelombang} · Diunduh {tanggalUnduhPdf()} · {hasilTersaring.length} pendaftar</div>
+                  <div className="text-xs text-gray-400 mt-1">File: {namaFilePdfHasil()} · persis seperti yang akan terunduh</div>
+                </div>
+                <button onClick={() => setPratinjauPdf(false)} className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-full transition-colors" title="Tutup">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <div className="p-5">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead>
+                      <tr className="bg-[#047857] text-white text-xs">
+                        <th className="px-3 py-2 font-semibold">No</th>
+                        <th className="px-3 py-2 font-semibold">Nama</th>
+                        <th className="px-3 py-2 font-semibold">No. Pendaftaran</th>
+                        <th className="px-3 py-2 font-semibold">Gelombang</th>
+                        <th className="px-3 py-2 font-semibold text-center">Tes 1</th>
+                        <th className="px-3 py-2 font-semibold text-center">Tes 2</th>
+                        <th className="px-3 py-2 font-semibold text-center">Tes 3</th>
+                        <th className="px-3 py-2 font-semibold text-center">Rata-rata</th>
+                        <th className="px-3 py-2 font-semibold">Status Akhir</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {barisPdfHasil().map((b) => (
+                        <tr key={b.nomor}>
+                          <td className="px-3 py-2 text-center">{b.no}</td>
+                          <td className="px-3 py-2 font-semibold text-gray-800">{b.nama}</td>
+                          <td className="px-3 py-2">{b.nomor}</td>
+                          <td className="px-3 py-2">{b.gelombang}</td>
+                          <td className="px-3 py-2 text-center">{b.menulis}</td>
+                          <td className="px-3 py-2 text-center">{b.wawancaraMurid}</td>
+                          <td className="px-3 py-2 text-center">{b.wawancaraOrtu}</td>
+                          <td className="px-3 py-2 text-center">{b.rataRata}</td>
+                          <td className="px-3 py-2">{b.status}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr className="font-bold text-gray-800">
+                        <td colSpan={9} className="px-3 py-2">Total: {hasilTersaring.length} pendaftar</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+                <div className="flex justify-end gap-2 mt-5">
+                  <button onClick={() => setPratinjauPdf(false)} className="px-4 py-2.5 rounded-[10px] border border-gray-300 text-gray-600 text-sm font-bold hover:bg-gray-50 transition-colors">Nanti Saja</button>
+                  <button onClick={unduhPdfHasil} className="px-4 py-2.5 rounded-[10px] bg-[#047857] text-white text-sm font-bold hover:bg-[#065f46] transition-colors inline-flex items-center gap-2">
+                    <Download className="w-4 h-4" /> Unduh PDF Ini
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+        {/* Toast sesudah PDF terunduh */}
+        {toastPdf && (
+          <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] bg-gray-800 text-white text-sm px-4 py-2.5 rounded-lg shadow-lg whitespace-nowrap max-w-[calc(100vw-2rem)] overflow-hidden text-ellipsis">
+            {toastPdf}
+          </div>
+        )}
+
         {hasilEdit && drafHasil && (
           <div className="fixed inset-0 z-50">
             <div className="absolute inset-0 bg-black/50" onClick={tutupHasilEdit} />
