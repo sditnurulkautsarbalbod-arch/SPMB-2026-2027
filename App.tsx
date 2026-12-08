@@ -1143,6 +1143,13 @@ function App() {
     setCurrentView('form');
   };
 
+  // Masuk dashboard (1A): kalau sesi admin masih ada, langsung masuk tanpa
+  // password; hanya bila sesi tidak ada, tampilkan halaman login.
+  const masukDashboard = () => {
+    if (localStorage.getItem(ADMIN_SESSION_KEY) === 'true') setCurrentView('dashboard');
+    else setCurrentView('login');
+  };
+
   // --- Notification Handlers ---
   const handleNotificationChange = (field: keyof NotificationSettings, value: any) => {
     setNotificationSettings(prev => ({ ...prev, [field]: value }));
@@ -1345,7 +1352,7 @@ function App() {
         <div>
           {currentView === 'form' ? (
             <button 
-              onClick={() => setCurrentView('login')}
+              onClick={masukDashboard}
               className="p-2 text-gray-500 hover:text-primary hover:bg-blue-50 rounded-full transition-colors"
               title="Admin Login"
             >
