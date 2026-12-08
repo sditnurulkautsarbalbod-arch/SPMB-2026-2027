@@ -171,7 +171,7 @@ function App() {
   const [errorHapusSemua, setErrorHapusSemua] = useState('');
   const [tampilkanDuplikat, setTampilkanDuplikat] = useState(false);
   const [memeriksaDuplikat, setMemeriksaDuplikat] = useState(false);
-  const [ringkasanTerbuka, setRingkasanTerbuka] = useState(true); // Tabel ringkasan terbuka secara bawaan
+  const [ringkasanTerbuka, setRingkasanTerbuka] = useState(false); // Tabel ringkasan tertutup secara bawaan
 
   // Section lipat di tab Manajemen Notifikasi — semua tertutup secara bawaan
   const [notifTerbuka, setNotifTerbuka] = useState(false);
