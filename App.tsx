@@ -141,6 +141,7 @@ function App() {
   const [daftarHasil, setDaftarHasil] = useState<HasilUjian[]>([]);
   const [hasilCari, setHasilCari] = useState('');
   const [hasilFilter, setHasilFilter] = useState<'semua' | StatusAkhir | 'belum-lengkap'>('semua');
+  const [hasilGelombang, setHasilGelombang] = useState<string>('semua');
   const [hasilEdit, setHasilEdit] = useState<SubmittedStudentData | null>(null);
   const [drafHasil, setDrafHasil] = useState<HasilUjian | null>(null);
   const [menyimpanHasil, setMenyimpanHasil] = useState(false);
@@ -606,13 +607,16 @@ function App() {
     </span>
   );
 
-  // Ringkasan tab Hasil Ujian (dihitung dari pendaftar + hasil tersimpan).
+  // Ringkasan tab Hasil Ujian (dihitung dari pendaftar + hasil tersimpan),
+  // dibatasi ke gelombang yang dipilih di dropdown (2A).
+  const hasilGelombangPool = submissions.filter((s) => hasilGelombang === 'semua' || getGelombang(s.tanggalPendaftaran, daftarGelombang) === hasilGelombang);
+  const idPoolHasil = new Set(hasilGelombangPool.map((s) => String(s.id)));
   const hasilRingkasan = {
-    total: submissions.length,
-    lengkap: submissions.filter((s) => jumlahTesTerisi(hasilUntuk(s.id)) === 3).length,
-    diterima: daftarHasil.filter((h) => h.statusAkhir === 'diterima').length,
-    cadangan: daftarHasil.filter((h) => h.statusAkhir === 'cadangan').length,
-    ditolak: daftarHasil.filter((h) => h.statusAkhir === 'ditolak').length,
+    total: hasilGelombangPool.length,
+    lengkap: hasilGelombangPool.filter((s) => jumlahTesTerisi(hasilUntuk(s.id)) === 3).length,
+    diterima: daftarHasil.filter((h) => idPoolHasil.has(String(h.pendaftarId)) && h.statusAkhir === 'diterima').length,
+    cadangan: daftarHasil.filter((h) => idPoolHasil.has(String(h.pendaftarId)) && h.statusAkhir === 'cadangan').length,
+    ditolak: daftarHasil.filter((h) => idPoolHasil.has(String(h.pendaftarId)) && h.statusAkhir === 'ditolak').length,
   };
 
   // Baris hasil setelah cari + filter status.
@@ -627,6 +631,7 @@ function App() {
   const hasilTersaring: { s: SubmittedStudentData; h?: HasilUjian }[] = submissions
     .map((s) => ({ s, h: hasilUntuk(s.id) }))
     .filter(({ s, h }) => {
+      if (hasilGelombang !== 'semua' && getGelombang(s.tanggalPendaftaran, daftarGelombang) !== hasilGelombang) return false;
       const q = hasilCari.trim().toLowerCase();
       if (q && !(s.namaLengkap.toLowerCase().includes(q) || String(s.id).toLowerCase().includes(q))) return false;
       if (hasilFilter === 'semua') return true;
@@ -1870,6 +1875,13 @@ function App() {
               <p className="text-gray-500 text-sm max-w-[62ch]">Hasil tes calon murid: tes menulis, wawancara calon murid, dan wawancara orang tua. Gunakan tombol Isi Hasil / Edit Hasil pada baris pendaftar untuk mengisi atau mengubah nilainya.</p>
             </div>
 
+            {/* Cakupan ringkasan mengikuti filter gelombang (2A) */}
+            <div>
+              <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-primary">
+                {hasilGelombang === 'semua' ? 'Semua gelombang' : `${hasilGelombang} saja`}
+              </span>
+            </div>
+
             {/* Ringkasan */}
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
               {[
@@ -1911,6 +1923,21 @@ function App() {
                   </button>
                 )}
               </div>
+              {/* Filter gelombang (1A + 3A): dropdown di samping pencarian di desktop, full-width di bawah pencarian di HP */}
+              <div className="flex items-center gap-2">
+                <label htmlFor="filter-gelombang-hasil" className="text-sm font-medium text-gray-600 whitespace-nowrap">Tampilkan:</label>
+                <select
+                  id="filter-gelombang-hasil"
+                  value={hasilGelombang}
+                  onChange={(e) => setHasilGelombang(e.target.value)}
+                  className="flex-1 md:flex-none px-3 py-2 rounded-lg border border-gray-300 bg-white text-sm focus:ring-2 focus:ring-primary focus:border-transparent outline-none"
+                >
+                  <option value="semua">Semua Gelombang ({submissions.length})</option>
+                  {daftarGelombang.map((g) => (
+                    <option key={g.id} value={g.nama}>{g.nama} ({hitungGelombang(g.nama)})</option>
+                  ))}
+                </select>
+              </div>
               <div className="flex flex-wrap gap-2">
                 {CHIP_HASIL.map((c) => (
                   <button
@@ -1951,7 +1978,7 @@ function App() {
                       <tr>
                         <td colSpan={6} className="px-6 py-12 text-center">
                           <div className="font-semibold text-gray-700">Tidak ada pendaftar yang cocok</div>
-                          <div className="text-sm text-gray-400 mt-1">Coba kata kunci atau filter status yang lain.</div>
+                          <div className="text-sm text-gray-400 mt-1">Coba kata kunci, filter gelombang, atau filter status yang lain.</div>
                         </td>
                       </tr>
                     ) : hasilTersaring.map(({ s, h }) => (
@@ -1996,7 +2023,7 @@ function App() {
               ) : hasilTersaring.length === 0 ? (
                 <div className="bg-white rounded-xl shadow-sm border border-gray-200 px-4 py-10 text-center">
                   <div className="font-semibold text-gray-700">Tidak ada pendaftar yang cocok</div>
-                  <div className="text-sm text-gray-400 mt-1">Coba kata kunci atau filter status yang lain.</div>
+                  <div className="text-sm text-gray-400 mt-1">Coba kata kunci, filter gelombang, atau filter status yang lain.</div>
                 </div>
               ) : hasilTersaring.map(({ s, h }) => (
                 <div key={s.id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 space-y-3">
