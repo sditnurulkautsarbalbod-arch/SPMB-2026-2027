@@ -588,7 +588,7 @@ function App() {
     ditolak: 'border-red-500 bg-red-50 text-red-700',
   };
 
-  // Sel satu tes: "85 /100" + catatan (2 baris), atau "Belum dites".
+  // Sel satu tes: "85 /100" + catatan penuh, atau "Belum dites".
   const selTes = (h: HasilUjian | undefined, kunci: 'menulis' | 'wawancaraMurid' | 'wawancaraOrtu') => {
     const t = h?.[kunci];
     if (!t || t.nilai === null || t.nilai === undefined) {
@@ -597,7 +597,7 @@ function App() {
     return (
       <div>
         <div className="font-extrabold text-gray-800 text-[19px] leading-tight">{t.nilai}<span className="text-xs font-semibold text-gray-400"> /100</span></div>
-        {t.catatan && <div className="text-xs text-gray-500 line-clamp-2 max-w-[190px] mt-0.5">{t.catatan}</div>}
+        {t.catatan && <div className="text-xs text-gray-500 mt-0.5">{t.catatan}</div>}
       </div>
     );
   };
