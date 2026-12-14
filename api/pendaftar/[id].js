@@ -1,6 +1,10 @@
 // DELETE /api/pendaftar/[id] — hapus satu pendaftar dari Neon, Storage,
 // lalu Sheet + Drive via GAS (aksi 'hapus').
 //
+// Hanya untuk admin: wajib membawa header x-admin-password berisi kata
+// sandi login, diperiksa SERVER-SIDE seperti Hapus Semua. Tanpa kata
+// sandi yang benar: 401, tidak ada baris yang disentuh.
+//
 // Urutan: baca baris dulu (butuh kunci S3 + tautan Drive), hapus Neon,
 // hapus Storage (best-effort), lalu GAS. Neon + Storage TIDAK menunggu
 // GAS: bila GAS gagal (mis. belum diperbarui ke versi yang punya aksi
@@ -20,6 +24,10 @@ export default async (req, res) => {
   try {
     if (req.method !== 'DELETE') {
       return res.status(405).json({ error: 'Method tidak diizinkan.' });
+    }
+    const adminPassword = process.env.VITE_ADMIN_PASSWORD || '';
+    if (!adminPassword || req.headers['x-admin-password'] !== adminPassword) {
+      return res.status(401).json({ error: 'Password login salah.' });
     }
     let sql;
     try {
