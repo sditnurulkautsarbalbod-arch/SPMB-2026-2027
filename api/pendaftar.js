@@ -5,6 +5,11 @@
 // Nama Lengkap sampai Email (4 berkas upload tidak ikut, karena itu
 // file, bukan field). Dibangun dari baris DB mentah, bukan dari
 // barisKeDashboard (peta dashboard hanya memuat sebagian field).
+//
+// Data pendaftar hanya untuk admin: GET (daftar, ?hasil=1, dan
+// ?format=xlsx) wajib membawa header x-admin-password berisi kata
+// sandi login, diperiksa SERVER-SIDE seperti Hapus Semua dan
+// simpan-hasil. Tanpa kata sandi yang benar: 401, data tidak diberikan.
 import { getSql, ensureTablesOnce, resetTablesReady } from './lib/db.js';
 import { barisKeDashboard, barisKeHasil } from './lib/map.js';
 import { hapusSemuaDariGas } from './lib/gas.js';
@@ -83,6 +88,10 @@ export default async (req, res) => {
     if (req.method === 'POST') return simpanHasilUjian(req, res);
     if (req.method !== 'GET') {
       return res.status(405).json({ error: 'Method tidak diizinkan.' });
+    }
+    const adminPassword = process.env.VITE_ADMIN_PASSWORD || '';
+    if (!adminPassword || req.headers['x-admin-password'] !== adminPassword) {
+      return res.status(401).json({ error: 'Password login salah.' });
     }
     let sql;
     try {
