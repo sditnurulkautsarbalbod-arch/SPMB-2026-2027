@@ -493,7 +493,9 @@ function App() {
     setIsLoadingDashboard(true);
     try {
       console.log("Fetching dashboard data...");
-      const response = await fetch('/api/pendaftar');
+      const response = await fetch('/api/pendaftar', {
+        headers: { 'x-admin-password': ADMIN_PASSWORD },
+      });
       
       const responseText = await response.text();
       let data;
@@ -544,11 +546,36 @@ function App() {
     }
   };
 
+  // Unduh Excel data pendaftar. Endpoint-nya sekarang terkunci kata
+  // sandi admin (header x-admin-password), jadi unduhan diambil lewat
+  // fetch + blob, bukan tautan <a> biasa.
+  const unduhExcel = async () => {
+    try {
+      const response = await fetch('/api/pendaftar?format=xlsx', {
+        headers: { 'x-admin-password': ADMIN_PASSWORD },
+      });
+      if (!response.ok) throw new Error('Gagal mengunduh Excel.');
+      const blob = await response.blob();
+      const nama = (response.headers.get('Content-Disposition') || '')
+        .match(/filename="([^"]+)"/)?.[1] || 'Data-Pendaftar-SPMB.xlsx';
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = nama;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e: any) {
+      alert(e.message || 'Gagal mengunduh Excel.');
+    }
+  };
+
   // --- Hasil Ujian: muat + simpan ---
   // GET /api/pendaftar?hasil=1 — satu baris per pendaftar (Neon).
   const fetchHasilUjian = async () => {
     try {
-      const response = await fetch('/api/pendaftar?hasil=1');
+      const response = await fetch('/api/pendaftar?hasil=1', {
+        headers: { 'x-admin-password': ADMIN_PASSWORD },
+      });
       const data = await response.json().catch(() => []);
       if (Array.isArray(data)) setDaftarHasil(data as HasilUjian[]);
     } catch (e) {
@@ -833,7 +860,10 @@ function App() {
     if (!hapusPendaftar) return;
     setMenghapusPendaftar(true);
     try {
-      const response = await fetch(`/api/pendaftar/${hapusPendaftar.id}`, { method: 'DELETE' });
+      const response = await fetch(`/api/pendaftar/${hapusPendaftar.id}`, {
+        method: 'DELETE',
+        headers: { 'x-admin-password': ADMIN_PASSWORD },
+      });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Gagal menghapus pendaftar.');
       setSubmissions(prev => prev.filter(s => String(s.id) !== String(hapusPendaftar.id)));
@@ -1664,15 +1694,15 @@ function App() {
                   <RefreshCw className={`w-4 h-4 ${isLoadingDashboard ? 'animate-spin' : ''}`} />
                   Refresh Data
                 </button>
-                <a
-                  href="/api/pendaftar?format=xlsx"
-                  download
+                <button
+                  type="button"
+                  onClick={unduhExcel}
                   className="flex shrink-0 items-center justify-center gap-2 whitespace-nowrap text-white bg-green-600 hover:bg-green-700 px-2 sm:px-3 md:px-4 py-2 rounded-lg transition-colors shadow-sm"
                   title="Unduh data pendaftar (Excel)"
                 >
                   <Download className="w-4 h-4" />
                   <span className="hidden sm:inline">Unduh Excel</span>
-                </a>
+                </button>
                 <button
                   onClick={() => setTampilkanHapusSemua(true)}
                   className="flex shrink-0 items-center justify-center gap-2 whitespace-nowrap text-white bg-red-600 hover:bg-red-700 px-2 sm:px-3 md:px-4 py-2 rounded-lg transition-colors shadow-sm"
